@@ -1,0 +1,12 @@
+BM Air seated passenger and palette texture
+Copyright (c) 2026 BM Air contributors
+SPDX-License-Identifier: CC0-1.0
+
+These original procedural assets, their geometry, texture and generation script
+are dedicated to the public domain under CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Origin: authored for this repository by scripts/generate-passenger.py.
+No aircraft, addon, third-party character or texture was copied.
+The Cessna files were inspected only to estimate seat positions; they are not
+included in this repository or package.

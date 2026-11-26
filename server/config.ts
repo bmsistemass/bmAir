@@ -1,0 +1,9 @@
+import { z } from 'zod';
+const amount = z.number().finite().min(0).max(1000000);
+export const settingsSchema = z.object({
+    host: z.string().trim().min(1).max(253).regex(/^[a-zA-Z0-9.:_-]+$/, 'Use hostname ou IP, sem protocolo ou caminho.'), port: z.number().int().min(1).max(65535),
+    initialBalance: amount, fixedPay: amount, perKm: amount, perPassenger: amount, perCargoKg: amount, hourlyCost: amount,
+    proximityKm: z.number().min(0.1).max(10), staleMs: z.number().int().min(1000).max(5000), maxSpeedMps: z.number().min(50).max(200),
+    pilotKg: z.number().min(30).max(200), passengerKg: z.number().min(20).max(200), baggageKg: z.number().min(0).max(50),
+    seats: z.number().int().min(1).max(4), emptyKg: z.number().min(500).max(1000), maxTakeoffKg: z.number().min(600).max(1300), plannedFuelKg: z.number().min(0).max(200), maxFuelKg: z.number().min(0).max(200), maxCargoKg: z.number().min(0).max(200)
+}).strict().refine(s => s.plannedFuelKg <= s.maxFuelKg, 'Combustível planejado acima da capacidade do perfil.').refine(s => s.emptyKg + s.pilotKg + s.plannedFuelKg <= s.maxTakeoffKg, 'Perfil excede peso máximo antes do transporte.');

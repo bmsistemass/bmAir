@@ -1,0 +1,21 @@
+{
+  "checkedAt": "2026-11-25T14:40:05.518Z",
+  "root": "/caminho/para/X-Plane 12",
+  "binary": "/caminho/para/X-Plane 12/Resources/plugins/BMAirPassengers/lin_x64/BMAirPassengers.xpl",
+  "code": "load_error",
+  "message": "O Log.txt registra uma dependência ausente exigida por este binário: dlerror:libcrypto.so.3: cannot open shared object file: No such file or directory. Atualize o plugin com o X-Plane fechado e reabra o simulador. O log é da última sessão gravada.",
+  "proofMode": false,
+  "loadedInLog": false,
+  "dependencies": [
+    "libcrypto.so.3",
+    "libstdc++.so.6",
+    "libgcc_s.so.1",
+    "libc.so.6"
+  ],
+  "loaderErrors": [
+    "dlerror:libcrypto.so.3: cannot open shared object file: No such file or directory"
+  ],
+  "log": [
+    "dlerror:libcrypto.so.3: cannot open shared object file: No such file or directory"
+  ]
+}

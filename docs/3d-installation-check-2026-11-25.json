@@ -1,0 +1,10 @@
+{
+  "checkedAt": "2026-11-25T12:29:57.974Z",
+  "root": "/caminho/para/X-Plane 12",
+  "binary": "/caminho/para/X-Plane 12/Resources/plugins/BMAirPassengers/lin_x64/BMAirPassengers.xpl",
+  "code": "plugin_missing",
+  "message": "Plugin 3D não instalado: falta BMAirPassengers/lin_x64/BMAirPassengers.xpl. Ativar o 3D no aplicativo não instala o plugin. Compile com npm run prepare:3d e instale o pacote com o X-Plane fechado.",
+  "proofMode": false,
+  "loadedInLog": false,
+  "log": []
+}

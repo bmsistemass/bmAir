@@ -1,0 +1,129 @@
+import type { BoardingView, VisualState } from './passengers.js';
+export type Mode = 'career' | 'demo';
+export interface Airport {
+    code: string;
+    name: string;
+    city: string;
+    lat: number;
+    lon: number;
+    source: string;
+}
+export interface Settings {
+    host: string;
+    port: number;
+    initialBalance: number;
+    fixedPay: number;
+    perKm: number;
+    perPassenger: number;
+    perCargoKg: number;
+    hourlyCost: number;
+    proximityKm: number;
+    staleMs: number;
+    maxSpeedMps: number;
+    pilotKg: number;
+    passengerKg: number;
+    baggageKg: number;
+    seats: number;
+    emptyKg: number;
+    maxTakeoffKg: number;
+    plannedFuelKg: number;
+    maxFuelKg: number;
+    maxCargoKg: number;
+}
+export const defaults: Settings = { host: '127.0.0.1', port: 8086, initialBalance: 5000, fixedPay: 180, perKm: 2.5, perPassenger: 90, perCargoKg: 2, hourlyCost: 220,
+    proximityKm: 2, staleMs: 2500, maxSpeedMps: 100, pilotKg: 80, passengerKg: 85, baggageKg: 10, seats: 4, emptyKg: 780.63, maxTakeoffKg: 1160.3, plannedFuelKg: 100, maxFuelKg: 158.76, maxCargoKg: 90 };
+export interface Telemetry {
+    aircraftPath?: string | null;
+    at: number;
+    lat: number | null;
+    lon: number | null;
+    speedMps: number | null;
+    onGround: boolean | null;
+    paused: boolean | null;
+    fuelKg: number | null;
+    replay: boolean | null;
+}
+export interface Connection {
+    connected: boolean;
+    lastUpdate: number | null;
+    error: string | null;
+    version: string | null;
+    api: string | null;
+    unavailable: string[];
+    ids: Record<string, number>;
+    capabilities: unknown;
+}
+export interface Runtime {
+    started: boolean;
+    tookOff: boolean;
+    airSeconds: number;
+    takeoffSeconds: number;
+    parkedSeconds: number;
+    review: string | null;
+    reviewEvidence?: { kind: 'position_jump'; seconds: number; distanceKm: number; from: Telemetry; to: Telemetry };
+    needsResume: boolean;
+    anchor: Telemetry | null;
+    previous: Telemetry | null;
+}
+export type Status = 'available' | 'accepted' | 'in_progress' | 'completed' | 'cancelled';
+export interface Mission {
+    id: string;
+    origin: Airport;
+    destination: Airport;
+    type: 'passengers' | 'cargo';
+    passengers: number;
+    cargoKg: number;
+    distanceKm: number;
+    payCents: number;
+    status: Status;
+    runtime: Runtime;
+    rules: Settings | null;
+    acceptedAt: number | null;
+    departureAt: number | null;
+    arrivalAt: number | null;
+    finishedAt: number | null;
+    costCents: number;
+    loadKg: number;
+    totalKg: number;
+}
+export interface Ledger {
+    id: number;
+    missionId: string | null;
+    kind: string;
+    amountCents: number;
+    at: number;
+    description: string;
+}
+export type FlightTimeStatus = 'counting' | 'on_ground' | 'paused' | 'replay' | 'stale' | 'unavailable' | 'disconnected';
+export interface FlightTime {
+    totalSeconds: number;
+    status: FlightTimeStatus;
+    lastUpdate: number | null;
+}
+export interface State {
+    resumeReviewRecoverable: boolean;
+    boarding: BoardingView;
+    passengers3d: VisualState;
+    flightTime: FlightTime;
+    mode: Mode;
+    settings: Settings;
+    connection: Connection & {
+        stale: boolean;
+    };
+    telemetry: Telemetry | null;
+    missions: Mission[];
+    active: Mission | null;
+    ledger: Ledger[];
+    balanceCents: number;
+    demoRunning: boolean;
+}
+export const newRuntime = (): Runtime => ({ started: false, tookOff: false, airSeconds: 0, takeoffSeconds: 0, parkedSeconds: 0, review: null, needsResume: false, anchor: null, previous: null });
+export function distance(a: {
+    lat: number;
+    lon: number;
+}, b: {
+    lat: number;
+    lon: number;
+}) { const r = Math.PI / 180, dlat = (b.lat - a.lat) * r, dlon = (b.lon - a.lon) * r; const h = Math.sin(dlat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dlon / 2) ** 2; return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h))); }
+export const money = (cents: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100);
+export const statusLabel: Record<Status, string> = { available: 'Disponível', accepted: 'Aceita', in_progress: 'Em andamento', completed: 'Concluída', cancelled: 'Cancelada' };

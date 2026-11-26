@@ -1,0 +1,22 @@
+{
+  "checkedAt": "2026-11-25T15:56:06.458Z",
+  "root": "/caminho/para/X-Plane 12",
+  "binary": "/caminho/para/X-Plane 12/Resources/plugins/BMAirPassengers/lin_x64/BMAirPassengers.xpl",
+  "code": "load_error",
+  "message": "O plugin falhou ao iniciar na última tentativa registrada no Log.txt: [BM Air] ERRO: requer XPlane 12.4.4 e SDK runtime 4.4. Atualize o plugin com o X-Plane fechado e reabra o simulador para gerar um novo diagnóstico.",
+  "proofMode": false,
+  "loadedInLog": false,
+  "dependencies": [
+    "libstdc++.so.6",
+    "libgcc_s.so.1",
+    "libc.so.6"
+  ],
+  "loaderErrors": [
+    "Failed: /caminho/para/X-Plane 12/Resources/plugins/BMAirPassengers/lin_x64/BMAirPassengers.xpl. (The plugin refused to start by returning 0 from XPluginStart.)"
+  ],
+  "log": [
+    "[BM Air] iniciando; XPlane=12441 SDK=440",
+    "[BM Air] ERRO: requer XPlane 12.4.4 e SDK runtime 4.4",
+    "Failed: /caminho/para/X-Plane 12/Resources/plugins/BMAirPassengers/lin_x64/BMAirPassengers.xpl. (The plugin refused to start by returning 0 from XPluginStart.)"
+  ]
+}

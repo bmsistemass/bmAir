@@ -1,0 +1,29 @@
+{
+  "id": "laminar-c172-sp-1244-analog",
+  "aircraftPath": "Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP.acf",
+  "acfSha256": "486d0151a8d340eb721ea98745c7c26d730b5a1979e66ca31ce7a1e893588694",
+  "minimumXplane": 12440,
+  "minimumSdk": 440,
+  "coordinateSpace": "xplm_CoordSpace_AircraftInterior",
+  "referenceCgMeters": {"y": 0.091440004, "z": 0.883920029},
+  "nativePassengerModel": {
+    "relativePath": "objects/pilot/pilot.obj",
+    "sha256": "834fe4d9125124d5d332f319b06dd38560b97a672239139604c68a53740e2e94",
+    "originMeters": {"x": -0.25, "y": -0.14, "z": 1.26},
+    "notes": "Read directly from the user's C172 installation; not bundled or modified. Origin is the estimated original pilot seat, translated to each passenger seat. Pilot clothing/pose, cockpit fit pending visual check."
+  },
+  "nativePassengerAppearances": [
+    {"id": "casual-dark", "path": "Aircraft/Laminar Research/Cirrus Vision SF50/objects/pilot/pilot.obj", "sha256": "b08da218dd50400d70d542396135aa7166648beb46df467a1ffd54ad76bc96eb", "originMeters": {"x": -0.33, "y": 0.0, "z": 2.12}, "texture": "pilot.png", "normal": "pilot_NRM.png"},
+    {"id": "casual-green", "path": "Aircraft/Laminar Research/Aero-Works Aerolite 103/objects/pilot_mina.obj", "sha256": "a1a9b6008275958aa44cf0b31c7e73d411747bc1ec1342b414306fe972dad48f", "originMeters": {"x": 0.0, "y": 0.25, "z": 0.3}, "texture": "MF_Pilot_Mina.png", "normal": "MF_Pilot_Mina_NRM.png"},
+    {"id": "casual-patches", "path": "Aircraft/Laminar Research/Sikorsky S-76/objects/pilot/pilot.obj", "sha256": "34465425e24860343ba5d79caabf3e3d6c4585b2feaabe6fb3ff442f21bbd573", "originMeters": {"x": 0.5, "y": 0.0, "z": 2.3}, "texture": "pilot.png", "normal": "pilot_NRM.png"}
+  ],
+  "seats": [
+    {"id": "front-right", "x": 0.255, "y": -0.14, "z": 1.26},
+    {"id": "rear-left", "x": -0.25, "y": -0.14, "z": 2.05},
+    {"id": "rear-right", "x": 0.25, "y": -0.14, "z": 2.05}
+  ],
+  "seatCoordinates": "OBJ aircraft reference meters; plugin subtracts reference CG and live longitudinal/lateral CG offsets",
+  "visualValidation": "pending-in-simulator",
+  "defaultVisualLimit": 1,
+  "notes": "Seat estimates from local seat OBJ8 bounds; pilot front-left reserved. G1000, seaplane and modified ACF are unsupported. Positions require cockpit and exterior observation before expanding to 3."
+}

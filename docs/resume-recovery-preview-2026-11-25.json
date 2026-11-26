@@ -1,0 +1,22 @@
+{
+  "checkedAt": "2026-11-25T12:59:15.217Z",
+  "simulationOnly": true,
+  "sourceOpenedReadOnly": true,
+  "telemetry": "Controlada, baseada na última posição salva; não é consulta atual ao X-Plane.",
+  "missionId": "CE-001",
+  "originalReview": "Salto de posição: 86.3 km em 39177.1 s. Pagamento automático bloqueado.",
+  "recoverable": true,
+  "recordedFlightSeconds": 4115.2339999999695,
+  "recordedParkingSeconds": 470.76500000000027,
+  "copyResult": {
+    "status": "completed",
+    "review": null,
+    "flightSeconds": 4115.2339999999695,
+    "revenueCents": 101517,
+    "costCents": 25149,
+    "balanceCents": 576368,
+    "revenueEntries": 1,
+    "operationEntries": 1,
+    "duplicateSettlementApplied": false
+  }
+}

@@ -1,0 +1,222 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createApp } from '../server/app.js';
+import { flight } from '../server/demo.js';
+import { defaults } from '../shared/model.js';
+import { DATAREFS } from '../server/xplane.js';
+// Executa o handler HTTP real, sem abrir socket (restrito no ambiente de desenvolvimento).
+async function request(app: ReturnType<typeof createApp>, path: string, method = 'GET', body?: unknown, origin?: string): Promise<{
+    status: number;
+    data: any;
+    headers: Record<string, string>;
+}> {
+    const req = Readable.from(body === undefined ? [] : [JSON.stringify(body)]) as IncomingMessage;
+    req.url = path;
+    req.method = method;
+    req.headers = { host: 'localhost:3000', ...(origin ? { origin } : {}) };
+    return new Promise((resolve, reject) => { const res = { statusCode: 200, headers: {} as Record<string, string>, writeHead(status: number, headers: Record<string, string>) { this.statusCode = status; this.headers = headers; }, end(raw: string | Buffer) { try {
+            const text = String(raw);
+            resolve({ status: this.statusCode, data: this.headers['Content-Type']?.includes('application/json') ? JSON.parse(text) : text, headers: this.headers });
+        }
+        catch (e) {
+            reject(e);
+        } } }; app.server.emit('request', req, res as unknown as ServerResponse); });
+}
+test('HTTP real: contratos, ações, conclusão, extrato e isolamento demo/carreira', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bm-http-')), app = createApp(dir);
+    try {
+        const initial = await request(app, '/api/demo/state');
+        assert.equal(initial.status, 200);
+        assert.equal(initial.data.missions.length, 6);
+        assert.equal((await request(app, '/api/demo/start', 'POST')).status, 400);
+        assert.equal((await request(app, '/api/demo/accept', 'POST', { id: 'CE-002' })).status, 200);
+        assert.equal((await request(app, '/api/demo/connect', 'POST')).status, 200);
+        const started = await request(app, '/api/demo/start', 'POST');
+        assert.equal(started.status, 200);
+        assert.equal(started.data.active.runtime.started, true);
+        assert.equal(started.data.active.departureAt, started.data.telemetry.at);
+        assert.equal(started.data.active.arrivalAt, null);
+        assert.equal((await request(app, '/api/demo/accept', 'POST', { id: 'CE-001' })).status, 400);
+        const m = app.stores.demo.active()!;
+        let now = m.runtime.anchor!.at;
+        for (const f of flight(m, 'normal', now + 1000)) {
+            now += 1000;
+            app.engines.demo.ingest(f.t, f.connected, now);
+        }
+        const done = (await request(app, '/api/demo/state')).data;
+        assert.equal(done.active, null);
+        const completed = done.missions.find((mission: any) => mission.id === m.id);
+        assert.equal(completed.departureAt, started.data.active.departureAt);
+        assert.equal(completed.arrivalAt, completed.runtime.anchor.at);
+        assert.equal(done.ledger.filter((l: any) => l.kind === 'revenue').length, 1);
+        assert.equal((await request(app, '/api/demo/start', 'POST')).status, 400);
+        const career = (await request(app, '/api/career/state')).data;
+        assert.equal(career.balanceCents, 500000);
+        assert.equal(career.ledger.length, 1);
+        assert.equal(career.missions.every((m: any) => m.status === 'available'), true);
+        assert.equal((await request(app, '/api/demo/events/CE-002')).data.some((e: any) => e.message.includes('pagamento')), true);
+    }
+    finally {
+        app.close();
+        rmSync(dir, { recursive: true });
+    }
+});
+test('HTTP: configurações, validação de entrada, cancelamento e isolamento de origem', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bm-config-')), app = createApp(dir);
+    try {
+        assert.equal((await request(app, '/api/demo/settings', 'POST', { ...defaults, initialBalance: 7000 })).status, 200);
+        assert.equal(app.stores.demo.balance(), 700000);
+        assert.equal(app.stores.career.balance(), 500000);
+        assert.equal((await request(app, '/api/demo/settings', 'POST', { ...defaults, host: 'http://example.com' })).status, 400);
+        assert.equal((await request(app, '/api/demo/settings', 'POST', { ...defaults, plannedFuelKg: 200, maxFuelKg: 100 })).status, 400);
+        assert.equal((await request(app, '/api/demo/accept', 'POST', { id: 'CE-002' }, 'https://outra-origem.example')).status, 403);
+        assert.equal((await request(app, '/api/demo/accept', 'POST', { id: 'CE-002' }, 'http://localhost:3000')).status, 200);
+        assert.equal((await request(app, '/api/demo/cancel', 'POST')).status, 200);
+        assert.equal(app.stores.demo.get('CE-002').status, 'cancelled');
+        assert.equal(app.stores.demo.ledger().filter(l => l.kind === 'revenue').length, 0);
+        assert.equal((await request(app, '/api/demo/pay', 'POST', { id: 'CE-002' })).status, 404);
+        assert.equal((await request(app, '/api/invalid/state')).status, 404);
+        const page = await request(app, '/');
+        assert.equal(page.status, 200);
+        assert.match(page.data, /lang="pt-BR"/);
+        assert.equal((await request(app, '/app.js')).status, 200);
+        assert.equal((await request(app, '/style.css')).status, 200);
+    }
+    finally {
+        app.close();
+        rmSync(dir, { recursive: true });
+    }
+});
+test('reprodução demonstrativa pelo comando HTTP percorre o ciclo sem contaminar carreira', async (context) => {
+    context.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000000 });
+    const dir = mkdtempSync(join(tmpdir(), 'bm-demo-run-')), app = createApp(dir);
+    try {
+        await request(app, '/api/demo/accept', 'POST', { id: 'CE-002' });
+        await request(app, '/api/demo/connect', 'POST');
+        await request(app, '/api/demo/start', 'POST');
+        assert.equal((await request(app, '/api/career/run', 'POST', { scenario: 'normal' })).status, 404);
+        assert.equal((await request(app, '/api/demo/run', 'POST', { scenario: 'normal' })).status, 200);
+        for (let i = 0; i < 2000; i++)
+            context.mock.timers.tick(8);
+        const state = (await request(app, '/api/demo/state')).data;
+        assert.equal(state.missions.find((m: any) => m.id === 'CE-002').status, 'completed');
+        assert.equal(state.demoRunning, false);
+        assert.equal(state.ledger.filter((l: any) => l.kind === 'revenue').length, 1);
+        assert.equal(app.stores.career.balance(), 500000);
+        assert.ok(state.flightTime.totalSeconds > 1700);
+        assert.equal(app.state('career').flightTime.totalSeconds, 0);
+    }
+    finally {
+        app.close();
+        context.mock.timers.reset();
+        rmSync(dir, { recursive: true });
+    }
+});
+
+
+test('backend recebe voo já em andamento: painel conta sem iniciar a missão aceita', async (context) => {
+    context.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000000 });
+    const dir = mkdtempSync(join(tmpdir(), 'bm-current-flight-'));
+    let paused = false, offline = false;
+    const fetcher = (async (input: RequestInfo | URL) => {
+        if (offline) throw Error('Desconexão de teste');
+        const url = new URL(String(input));
+        if (url.pathname === '/api/capabilities') return Response.json({ api: { versions: ['v3'] }, 'x-plane': { version: '12.mock' } });
+        const names = Object.values(DATAREFS);
+        if (url.pathname.endsWith('/datarefs')) {
+            const name = url.searchParams.get('filter[name]');
+            return Response.json({ data: [{ id: names.indexOf(name as typeof names[number]) + 1, name, value_type: name === DATAREFS.aircraftPath ? 'data' : 'float' }] });
+        }
+        const key = Object.keys(DATAREFS)[Number(url.pathname.split('/').at(-2)) - 1];
+        const values: Record<string, number | string> = { lat: -6.05553, lon: -39.24124, speedMps: 37.08362, onGround: 0, paused: paused ? 1 : 0, fuelKg: 89.21424, replay: 0, aircraftPath: Buffer.from('Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP.acf').toString('base64') };
+        return Response.json({ data: values[key] });
+    }) as typeof fetch;
+    const app = createApp(dir, { xplaneFetch: fetcher, pluginTransport: false });
+    const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+    try {
+        await request(app, '/api/career/accept', 'POST', { id: 'CE-001' });
+        app.start(); await flush();
+        for (let i = 0; i < 6; i++) { context.mock.timers.tick(500); await flush(); }
+        const state = (await request(app, '/api/career/state')).data;
+        assert.equal(state.connection.connected, true);
+        assert.equal(state.flightTime.totalSeconds, 3);
+        assert.equal(state.flightTime.status, 'counting');
+        assert.equal(state.active.runtime.started, false);
+        assert.equal(state.active.runtime.airSeconds, 0);
+        assert.equal(state.ledger.length, 1);
+        paused = true; context.mock.timers.tick(500); await flush();
+        assert.equal(app.state('career').flightTime.status, 'paused');
+        assert.equal(app.state('career').flightTime.totalSeconds, 3);
+        paused = false; context.mock.timers.tick(500); await flush();
+        assert.equal(app.state('career').flightTime.totalSeconds, 3);
+        context.mock.timers.tick(500); await flush();
+        assert.equal(app.state('career').flightTime.totalSeconds, 3.5);
+        offline = true; context.mock.timers.tick(500); await flush();
+        assert.equal(app.state('career').flightTime.status, 'disconnected');
+        offline = false; context.mock.timers.tick(3000); await flush();
+        assert.equal(app.state('career').flightTime.totalSeconds, 3.5);
+        context.mock.timers.tick(500); await flush();
+        assert.equal(app.state('career').flightTime.totalSeconds, 4);
+        assert.equal(app.state('demo').flightTime.totalSeconds, 0);
+    } finally { app.close(); context.mock.timers.reset(); rmSync(dir, { recursive: true }); }
+});
+
+test('HTTP de embarque: demo isolada, bloqueio de início e cancelamento no solo', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bm-passenger-http-')), app = createApp(dir, { pluginTransport: false });
+    try {
+        const visual = app.stores.career.visualConfig();
+        await request(app, '/api/demo/accept', 'POST', { id: 'CE-001' });
+        await request(app, '/api/demo/connect', 'POST');
+        assert.equal((await request(app, '/api/demo/start', 'POST')).status, 400);
+        assert.equal((await request(app, '/api/demo/board', 'POST', { missionId: 'CE-001' })).status, 200);
+        const manifest = app.stores.demo.manifest('CE-001')!;
+        await request(app, '/api/demo/board', 'POST', { missionId: 'CE-001' });
+        assert.deepEqual(app.stores.demo.manifest('CE-001'), manifest);
+        assert.equal((await request(app, '/api/demo/passengers3d', 'POST', { enabled: true, limit: 3 })).status, 400);
+        assert.deepEqual(app.stores.career.visualConfig(), visual);
+        assert.equal(app.plugin.desired().mask, 0);
+        assert.equal(app.state('demo').passengers3d.status, 'disabled');
+        assert.equal((await request(app, '/api/demo/start', 'POST')).status, 200);
+        assert.equal((await request(app, '/api/demo/cancel', 'POST')).status, 200);
+        assert.equal(app.stores.demo.manifest('CE-001')!.status, 'disembarked');
+        assert.equal(app.stores.career.manifest('CE-001'), null);
+        assert.equal(app.stores.career.balance(), 500000);
+        assert.equal((await request(app, '/api/career/passengers3d', 'POST', { enabled: true, limit: 4 })).status, 400);
+    } finally { app.close(); rmSync(dir, { recursive: true }); }
+});
+
+test('HTTP recupera alerta antigo de retomada e conclui com crédito único após estacionamento atual', async (context) => {
+    context.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000000 });
+    const dir = mkdtempSync(join(tmpdir(), 'bm-review-http-')), app = createApp(dir, { pluginTransport: false });
+    try {
+        const store = app.stores.demo, engine = app.engines.demo;
+        engine.accept('CE-002'); const m = store.active()!;
+        const start = { at: Date.now(), lat: m.origin.lat, lon: m.origin.lon, onGround: true, speedMps: 0, paused: false, replay: false, fuelKg: 100 };
+        engine.start(start, true, start.at);
+        const review = 'Salto de posição: 86.3 km em 39177.1 s. Pagamento automático bloqueado.';
+        const pending = store.active()!; pending.runtime.review = review; store.save(pending); store.event(m.id, review);
+        let now = start.at;
+        for (const f of flight(m, 'normal', now + 1000)) { now += 1000; engine.ingest(f.t, f.connected, now); }
+        assert.equal(app.state('demo').resumeReviewRecoverable, true);
+        assert.equal(store.get(m.id).status, 'in_progress');
+        assert.equal(store.ledger().length, 1);
+        context.mock.timers.tick(now - Date.now());
+        const response = await request(app, '/api/demo/resume', 'POST');
+        assert.equal(response.status, 200);
+        assert.equal(response.data.active.runtime.review, null);
+        assert.equal(response.data.resumeReviewRecoverable, false);
+        assert.equal(response.data.active.runtime.parkedSeconds, 0);
+        for (let i = 0; i < 32; i++) context.mock.timers.tick(500);
+        assert.equal(store.get(m.id).status, 'completed');
+        assert.equal(store.ledger().filter(l => l.kind === 'revenue').length, 1);
+        const balance = store.balance();
+        assert.equal((await request(app, '/api/demo/resume', 'POST')).status, 400);
+        assert.equal(store.balance(), balance);
+        assert.equal(app.stores.career.balance(), 500000);
+    } finally { app.close(); context.mock.timers.reset(); rmSync(dir, { recursive: true }); }
+});

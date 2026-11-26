@@ -1,0 +1,35 @@
+{
+  "installation": "/caminho/para/X-Plane 12",
+  "log": "Log.txt for X-Plane 12.4.4-r2-e8642cec (build 124419 Intel 64-bit, Vulkan 32b9cf5ee0f9fa7fd87670c7f57e0443a18d325a)",
+  "datarefs": [
+    "sim/flightmodel/failures/onground_any\tint\ty\t???\tUser Aircraft is on the ground when this is set to 1\t",
+    "sim/flightmodel/position/latitude\tdouble\tn\tdegrees\tThe latitude of the aircraft\t",
+    "sim/flightmodel/position/longitude\tdouble\tn\tdegrees\tThe longitude of the aircraft\t",
+    "sim/flightmodel/position/groundspeed\tfloat\tn\tm/s\tThe ground speed of the aircraft\t",
+    "sim/flightmodel/weight/m_fuel_total\tfloat\tn\tkgs\tFuel Total Weight\t",
+    "sim/time/paused\tint\tn\tboolean\tIs the sim paused?  Use cmd keys to change this.\t",
+    "sim/time/is_in_replay\tint\tn\tboolean\ttrue if we are in replay mode, false if we are flying\t"
+  ],
+  "airports": {
+    "SBJU": {
+      "header": "1   1392 0 0 SBJU Orlando Bezerra de Menezes",
+      "datum_lat": -7.218333333,
+      "datum_lon": -39.271666667
+    },
+    "SNIG": {
+      "header": "1    699 0 0 SNIG Iguatu",
+      "datum_lat": -6.346638889,
+      "datum_lon": -39.293777778
+    },
+    "SBFZ": {
+      "header": "1     82 0 0 SBFZ Pinto Martins",
+      "datum_lat": -3.776221,
+      "datum_lon": -38.532956
+    }
+  },
+  "aircraft": [
+    "P acf/_m_empty 1721.000000000",
+    "P acf/_m_fuel_max_tot 350.000030518",
+    "P acf/_m_max 2558.000732422"
+  ]
+}
