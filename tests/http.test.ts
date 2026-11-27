@@ -9,6 +9,7 @@ import { createApp } from '../server/app.js';
 import { flight } from '../server/demo.js';
 import { defaults } from '../shared/model.js';
 import { DATAREFS } from '../server/xplane.js';
+import { saveCareer, readCareer } from '../server/career.js';
 // Executa o handler HTTP real, sem abrir socket (restrito no ambiente de desenvolvimento).
 async function request(app: ReturnType<typeof createApp>, path: string, method = 'GET', body?: unknown, origin?: string): Promise<{
     status: number;
@@ -32,7 +33,7 @@ test('HTTP real: contratos, ações, conclusão, extrato e isolamento demo/carre
     try {
         const initial = await request(app, '/api/demo/state');
         assert.equal(initial.status, 200);
-        assert.equal(initial.data.missions.length, 6);
+        assert.equal(initial.data.missions.length, 12);
         assert.equal((await request(app, '/api/demo/start', 'POST')).status, 400);
         assert.equal((await request(app, '/api/demo/accept', 'POST', { id: 'CE-002' })).status, 200);
         assert.equal((await request(app, '/api/demo/connect', 'POST')).status, 200);
@@ -54,10 +55,13 @@ test('HTTP real: contratos, ações, conclusão, extrato e isolamento demo/carre
         assert.equal(completed.departureAt, started.data.active.departureAt);
         assert.equal(completed.arrivalAt, completed.runtime.anchor.at);
         assert.equal(done.ledger.filter((l: any) => l.kind === 'revenue').length, 1);
+        assert.equal(done.missions.filter((mission: any) => mission.status === 'available').length, 12);
+        assert.equal(done.missions.length, 13);
         assert.equal((await request(app, '/api/demo/start', 'POST')).status, 400);
         const career = (await request(app, '/api/career/state')).data;
         assert.equal(career.balanceCents, 500000);
         assert.equal(career.ledger.length, 1);
+        assert.equal(career.missions.length, 12);
         assert.equal(career.missions.every((m: any) => m.status === 'available'), true);
         assert.equal((await request(app, '/api/demo/events/CE-002')).data.some((e: any) => e.message.includes('pagamento')), true);
     }
@@ -219,4 +223,121 @@ test('HTTP recupera alerta antigo de retomada e conclui com crédito único apó
         assert.equal(store.balance(), balance);
         assert.equal(app.stores.career.balance(), 500000);
     } finally { app.close(); context.mock.timers.reset(); rmSync(dir, { recursive: true }); }
+});
+
+test('HTTP: base, bloqueio por localização, reposicionamento e progressão ficam separados entre os ambientes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bm-career-http-')), app = createApp(dir, { pluginTransport: false });
+    try {
+        const initial = (await request(app, '/api/demo/state')).data;
+        assert.equal(initial.career.level, 1);
+        assert.equal(initial.career.baseAirportCode, null);
+        assert.equal((await request(app, '/api/demo/base', 'POST', { airportCode: 'NOPE' })).status, 400);
+        assert.equal((await request(app, '/api/demo/base', 'POST', {})).status, 400);
+        assert.equal((await request(app, '/api/demo/base', 'POST', { airportCode: 'SBFZ' }, 'https://outra-origem.test')).status, 403);
+        const home = await request(app, '/api/demo/base', 'POST', { airportCode: 'sbfz' });
+        assert.equal(home.status, 200);
+        assert.equal(home.data.career.locationAirportCode, 'SBFZ');
+        assert.equal((await request(app, '/api/demo/accept', 'POST', { id: 'CE-002' })).status, 400);
+        assert.equal((await request(app, '/api/demo/reposition', 'POST', { destination: 'SBFZ' })).status, 400);
+        assert.equal((await request(app, '/api/demo/reposition', 'POST', { destination: 'INVALID' })).status, 400);
+        const reposition = await request(app, '/api/demo/reposition', 'POST', { destination: 'SBAC', origin: 'SBJU', payCents: 999999 });
+        assert.equal(reposition.status, 200);
+        assert.equal(reposition.data.active.origin.code, 'SBFZ');
+        assert.equal(reposition.data.active.type, 'reposition');
+        assert.equal(reposition.data.active.payCents, 0);
+        assert.equal((await request(app, '/api/demo/reposition', 'POST', { destination: 'SNIG' })).status, 400);
+        assert.equal((await request(app, '/api/demo/confirm-location', 'POST')).status, 400);
+        assert.equal((await request(app, '/api/demo/cancel', 'POST')).status, 200);
+        const career = (await request(app, '/api/career/state')).data;
+        assert.equal(career.career.baseAirportCode, null);
+        assert.equal(career.career.locationAirportCode, null);
+        assert.equal(career.career.xp, 0);
+        assert.equal(career.career.reputation, 50);
+        assert.equal(career.balanceCents, 500000);
+        const executive = app.stores.demo.get('CE-001');
+        executive.category = 'executive';
+        app.stores.demo.save(executive);
+        assert.equal((await request(app, '/api/demo/accept', 'POST', { id: executive.id, xp: 99999, reputation: 100 })).status, 400);
+        saveCareer(app.stores.demo.db, { ...readCareer(app.stores.demo.db), xp: 300, reputation: 65 });
+        const accepted = await request(app, '/api/demo/accept', 'POST', { id: executive.id });
+        assert.equal(accepted.status, 200);
+        assert.equal(accepted.data.active.terms.category, 'executive');
+        assert.ok(accepted.data.active.terms.xpReward >= 100);
+        assert.equal(accepted.data.boarding.manifest.passengers.length, 1);
+    } finally { app.close(); rmSync(dir, { recursive: true }); }
+});
+
+test('HTTP: operação completa valida frota e sequências, preserva isolamento e expõe demanda/conquistas', async () => {
+    const dir=mkdtempSync(join(tmpdir(),'bm-operations-http-')),app=createApp(dir,{pluginTransport:false});
+    try {
+        let state=(await request(app,'/api/demo/state')).data;
+        assert.equal(state.operations.fleet.aircraft.length,1);
+        assert.equal(state.operations.demand.airports.length,7);
+        assert.ok(state.operations.achievements.length>=8);
+        assert.equal((await request(app,'/api/demo/journey-start','POST',{id:state.operations.journeyOffers[0].id})).status,400);
+        await request(app,'/api/demo/base','POST',{airportCode:'SBJE'});
+        saveCareer(app.stores.demo.db,{...readCareer(app.stores.demo.db),xp:650,reputation:90});
+        state=(await request(app,'/api/demo/state')).data;
+        assert.equal((await request(app,'/api/demo/fleet','POST',{action:'buy',model:'baron58'})).status,400);
+        assert.equal((await request(app,'/api/demo/fleet','POST',{action:'rent',model:'__proto__'})).status,400);
+        assert.equal((await request(app,'/api/demo/fleet','POST',{action:'INVALID'})).status,400);
+        const denied=await request(app,'/api/demo/fleet','POST',{action:'rent',model:'c172'},'https://outra-origem.test');
+        assert.equal(denied.status,403);
+        const rent=await request(app,'/api/demo/fleet','POST',{action:'rent',model:'c172',price:1});
+        assert.equal(rent.status,200);
+        assert.equal(rent.data.balanceCents,500000-60000);
+        const rented=rent.data.operations.fleet.aircraft.find((a:any)=>a.ownership==='rented');
+        assert.equal((await request(app,'/api/demo/fleet','POST',{action:'select',aircraftId:rented.id})).status,200);
+        const start=await request(app,'/api/demo/journey-start','POST',{id:state.operations.journeyOffers[0].id,bonusCents:999999999});
+        assert.equal(start.status,200);
+        assert.ok(start.data.active.journeyId);
+        assert.ok(start.data.operations.journeys[0].bonusCents<999999999);
+        assert.equal((await request(app,'/api/demo/fleet','POST',{action:'service'})).status,400);
+        assert.equal((await request(app,'/api/demo/journey-next','POST')).status,400);
+        assert.equal((await request(app,'/api/demo/accept','POST',{id:'CE-001'})).status,400);
+        assert.equal((await request(app,'/api/demo/cancel','POST')).status,200);
+        state=(await request(app,'/api/demo/state')).data;
+        assert.equal(state.operations.journeys[0].status,'cancelled');
+        assert.equal(state.ledger.filter((l:any)=>l.kind==='journey_bonus').length,0);
+        const career=(await request(app,'/api/career/state')).data;
+        assert.equal(career.balanceCents,500000);
+        assert.equal(career.operations.fleet.aircraft.length,1);
+        assert.equal(career.operations.journeys.length,0);
+        assert.equal(career.operations.achievements.filter((a:any)=>a.unlockedAt).length,0);
+    } finally {app.close();rmSync(dir,{recursive:true});}
+});
+
+test('HTTP: horários previstos e reais, espera aeroportuária validada e perdas de XP/dinheiro sem crédito inventado', async () => {
+    const dir=mkdtempSync(join(tmpdir(),'bm-schedule-http-')),app=createApp(dir,{pluginTransport:false});
+    try {
+        const initial=(await request(app,'/api/demo/state')).data;
+        assert.ok(initial.now>0);
+        assert.ok(initial.missions[0].schedule.departureAt>initial.now);
+        const accepted=await request(app,'/api/demo/accept','POST',{id:'CE-002'});
+        assert.equal(accepted.status,200);
+        const mission=app.stores.demo.active()!;
+        assert.equal(accepted.data.active.schedule.graceSeconds,1800);
+        assert.equal((await request(app,'/api/demo/airport-wait','POST',{missionId:mission.id,enabled:true,reason:'atc'})).status,400);
+        await request(app,'/api/demo/connect','POST');
+        assert.equal((await request(app,'/api/demo/airport-wait','POST',{missionId:'OLD',enabled:true,reason:'atc'})).status,400);
+        assert.equal((await request(app,'/api/demo/airport-wait','POST',{missionId:mission.id,enabled:true,reason:'INVALID'})).status,400);
+        assert.equal((await request(app,'/api/demo/airport-wait','POST',{missionId:mission.id,enabled:true,reason:'atc'},'https://outra-origem.test')).status,403);
+        const waiting=await request(app,'/api/demo/airport-wait','POST',{missionId:mission.id,enabled:true,reason:'atc',originSeconds:999999});
+        assert.equal(waiting.status,200);assert.equal(waiting.data.active.airportWait.originSeconds,0);
+        assert.equal((await request(app,'/api/demo/airport-wait','POST',{missionId:mission.id,enabled:false})).status,200);
+        saveCareer(app.stores.demo.db,{...readCareer(app.stores.demo.db),xp:335});
+        const late=app.stores.demo.active()!;
+        late.departureAt=late.schedule!.departureAt;
+        Object.assign(late.runtime,{started:true,tookOff:true,airSeconds:600,parkedSeconds:15});
+        const arrival=late.schedule!.arrivalAt+(late.schedule!.graceSeconds+60)*1000;
+        app.stores.demo.settle(late,false,arrival);
+        const done=(await request(app,'/api/demo/state')).data,completed=done.missions.find((m:any)=>m.id===late.id);
+        assert.equal(completed.departureAt,late.departureAt);assert.equal(completed.arrivalAt,arrival);
+        assert.equal(done.career.xp,325);
+        assert.equal(done.ledger.filter((l:any)=>l.kind==='late_fee').length,1);
+        assert.equal(done.career.recentResults[0].xp,-10);
+        const career=(await request(app,'/api/career/state')).data;
+        assert.equal(career.career.xp,0);assert.equal(career.balanceCents,500000);
+        assert.equal(career.ledger.filter((l:any)=>l.kind==='late_fee').length,0);
+    } finally {app.close();rmSync(dir,{recursive:true});}
 });

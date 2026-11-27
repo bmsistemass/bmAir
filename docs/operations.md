@@ -1,0 +1,108 @@
+# Operação completa: conexões, frota, avaliação, demanda e conquistas
+
+As etapas 4–8 estão implementadas no menu **Operação**, que tem as áreas **Conexões**, **Frota**, **Demanda** e **Conquistas**. A avaliação aparece no resumo do último voo e no histórico. Os recursos usam os bancos separados de Carreira e Demo.
+
+## Contratos com várias etapas
+
+As ofertas de conexões saem do aeroporto atual e incluem dois ou três trechos de até 450 km cada. Exigem base definida, localização confirmada, nível 2 e reputação 45. O transporte varia entre passageiros e carga, dentro da capacidade do perfil.
+
+1. Em **Operação → Conexões**, aceite uma sequência.
+2. Em **Meu voo**, prepare a carga ou embarque os passageiros, valide a origem, decole e cumpra as condições normais de chegada.
+3. Após a chegada validada, desembarque se houver passageiros. A tarifa da etapa é paga pelo fluxo normal.
+4. Em **Conexões**, use **Preparar próxima etapa**. O novo manifesto deve ser embarcado novamente na parada.
+5. Ao concluir a última etapa, receba um bônus de **15% da soma das tarifas contratadas**. O extrato identifica o bônus da sequência separadamente.
+
+Tarifas, demanda, regras de peso, combustível planejado, aeronave e taxa de aluguel ficam fixados para toda a sequência no aceite. Há apenas uma etapa ativa por vez; os próximos trechos ficam reservados no contrato, sem aparecer como ofertas independentes. O estado persiste após reiniciar. Uma etapa já iniciada usa a retomada normal; entre etapas, é necessário desembarcar antes de continuar.
+
+Cancelar o voo ativo encerra a sequência e lança seus custos observados. Encerrar uma sequência entre etapas conserva pagamentos anteriores e perde o bônus final. O bônus, as recompensas da última etapa e os respectivos custos são gravados em uma única transação, sem pagamento duplicado.
+
+A programação prevista e os registros reais aparecem por etapa. O embarque pode acontecer antes da saída prevista. Espera aeroportuária observada amplia os limites das etapas seguintes; atrasos não justificados seguem a [tolerância e as perdas por atraso](schedules.md).
+
+A aeronave não pode ser trocada ou devolvida durante a sequência; o perfil físico também fica reservado. Manutenção é permitida entre trechos, após desembarcar. Não é possível aceitar contratos avulsos ou reposicionar até concluir ou encerrar a sequência.
+
+## Compra, aluguel e manutenção
+
+O C172 inicial passa a integrar a frota como aeronave própria, sem custo de aquisição retroativo. Seu perfil configurado e o total de horas observado são preservados; o contador de manutenção começa em zero na migração.
+
+| Modelo | Nível | Compra | Taxa inicial de aluguel | Adicional por hora de missão | Intervalo de revisão |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cessna 172 SP | 1 | R$ 45.000 | R$ 600 | R$ 65/h | 20 h |
+| Beechcraft Baron B58 | 3 | R$ 180.000 | R$ 1.800 | R$ 220/h | 15 h |
+
+Todos os preços são regras fictícias de jogo. A taxa de aluguel não é reembolsável. O adicional por hora é lançado ao concluir ou cancelar uma missão, inclusive reposicionamento, usando apenas o tempo de voo observado dessa missão. Voos livres aumentam as horas e o desgaste, sem gerar cobrança automática de aluguel por missão.
+
+Para comprar ou alugar, defina a base e confirme a localização. A aeronave é entregue no aeroporto atual e deve ser selecionada na frota. A troca exige que ela esteja no mesmo aeroporto da operação; uma aeronave que ficou em outra cidade continua lá. A seleção carrega o perfil próprio daquele exemplar, conservando as configurações econômicas e de conexão. O perfil inicial do C172 continua personalizável.
+
+Carregue manualmente o modelo correspondente no X-Plane. Novas aeronaves compradas/alugadas exigem identificação do arquivo ACF ao iniciar o voo: `Cessna_172SP.acf` ou `Baron_58.acf`. O exemplar inicial mantém a compatibilidade das carreiras anteriores. O aplicativo não instala, move ou carrega aeronaves no simulador e não redistribui seus recursos.
+
+O Baron usa um perfil inicial de seis assentos totais, 1.828 kg vazio, 2.495 kg de peso máximo e 200 kg de combustível planejado. A capacidade efetiva depende dos pesos configurados; cinco passageiros podem exigir menos combustível planejado. Confira o avião e o balanceamento manualmente. A fonte e os limites do perfil estão em [sources.md](sources.md#frota-e-avaliação-do-voo).
+
+O manifesto oferece até cinco passageiros. Os dois assentos adicionais são identificadores lógicos no jogo. O plugin 3D mantém sua associação exclusiva ao C172 e recebe apenas sua máscara de três assentos; voos do Baron não enviam uma máscara incompatível para o plugin.
+
+A manutenção custa:
+
+- C172: R$ 500 + R$ 120 por hora desde a última revisão.
+- Baron: R$ 1.000 + R$ 120 por hora desde a última revisão.
+
+As horas são acumuladas pelo mesmo fluxo de telemetria válida, sem pausa, replay ou intervalos perdidos. A liquidação da missão não conta novamente as horas já registradas pelo contador geral. A revisão zera apenas o intervalo de serviço e conserva as horas totais. Atingir o intervalo impede aceitar o próximo voo ou etapa, mas não interrompe uma missão já aceita. Não altera falhas ou manutenção real do X-Plane.
+
+Gerencie a frota sem missão ativa ou passageiros pendentes. Com o simulador conectado, a aeronave precisa estar parada no solo. Sem conexão, o gerenciamento usa a localização persistida do jogo. Para devolver um aluguel, selecione outra aeronave e mantenha o exemplar alugado no aeroporto atual. Aeronaves próprias não são vendidas nesta versão.
+
+Saldo, aquisição, manutenção e atualização da frota são transacionais. Falhas não deixam cobranças parciais. Uma devolução repetida não cobra novamente; solicitar revisão sem horas de serviço também não gera novo débito.
+
+## Avaliação do voo
+
+O adaptador descobre dois datarefs opcionais, somente para leitura:
+
+| Campo | Dataref | Unidade |
+| --- | --- | --- |
+| Velocidade vertical | `sim/flightmodel/position/local_vy` | m/s, positivo para cima |
+| Carga normal | `sim/flightmodel/forces/g_nrml` | múltiplos de g |
+
+Se esses dados estiverem ausentes ou sua leitura falhar, a missão continua usando a telemetria essencial existente. Dados inválidos, pausa, replay, amostras duplicadas e intervalos perdidos não criam observações de conforto ou de toque.
+
+A nota de pouso usa a descida da última amostra contínua antes de passar de voo para solo, perto do destino. É uma aproximação por amostragem, não uma medição exata do impacto. Em vários toques observados, usa a maior descida. A nota começa em 100 e perde 20 pontos por m/s acima de 0,5 m/s, com mínimo zero.
+
+O conforto mede a proporção do voo observado em que a carga normal ficou fora de 0,7–1,3 g. A nota é `100 − percentual de tempo fora dessa faixa`, exigindo cobertura válida de pelo menos 50% do voo observado. A nota geral é 60% pouso e 40% conforto, somente quando ambos foram medidos. Dados ausentes ou parciais aparecem explicitamente, sem nota perfeita presumida. Voos históricos não recebem avaliações estimadas.
+
+As notas são regras do jogo, não critérios certificados de operação. Não alteram pagamentos ou reputação nesta versão. A conquista de conforto exige notas gerais completas. Em Demo, use **Pouso forte e voo desconfortável** para comparar com o cenário normal.
+
+## Demanda variável
+
+A demanda muda em períodos de seis horas UTC, exibidos no fuso local do navegador. Cada aeroporto tem índices distintos para passageiros e carga, variando entre **0,85× e 1,45×**. São ciclos fictícios e determinísticos, sem serviço externo ou informação comercial real.
+
+O índice do destino multiplica a tarifa da categoria e influencia as conexões novas, preservando a diversidade de origens e distâncias. As ofertas ainda disponíveis mostram os valores do período corrente. O backend fixa a tarifa e o período ao aceitar; mudar o período não altera voos ativos nem as etapas reservadas de uma sequência. Reposicionamentos continuam sem receita.
+
+## Objetivos e conquistas
+
+| Conquista | Objetivo |
+| --- | --- |
+| Primeira entrega | Concluir um contrato. |
+| Piloto da região | Concluir dez contratos. |
+| Ceará completo | Visitar os sete aeroportos em voos concluídos. |
+| Cinco horas no ar | Acumular cinco horas observadas, incluindo voos livres. |
+| Operação lucrativa | Acumular R$ 10.000 de lucro nos voos. |
+| Cinco em sequência | Concluir cinco contratos seguidos sem cancelamento. |
+| Conexões completas | Concluir um contrato com várias etapas. |
+| Passageiros satisfeitos | Concluir três contratos com nota geral completa de pelo menos 85. |
+| Frota em expansão | Possuir duas aeronaves. |
+
+O histórico e as horas anteriores contam. Visitas incluem origem e destino de contratos ou reposicionamentos concluídos; um voo livre não registra visitas. Reposicionamentos não contam para a quantidade de contratos nem alteram a sequência de contratos bem-sucedidos.
+
+O lucro dos voos soma os lançamentos vinculados às missões, incluindo bônus, operação e aluguel por hora. Compra, manutenção, taxa inicial de aluguel e saldo de abertura não entram nessa meta. A conquista de frota exige aeronaves próprias, não alugadas.
+
+As conquistas são gravadas com identificador único e permanecem liberadas se a sequência ou o lucro cair depois. Não rendem pagamentos ou XP adicionais, preservando a economia já registrada.
+
+## Atualizar e preservar dados
+
+Após atualizar o código:
+
+```bash
+npm ci
+npm run build
+npm start
+```
+
+Reinicie somente o BM Air e recarregue a página. As tabelas de frota, uso, sequências e conquistas são acrescentadas ao banco. Contratos antigos mantêm valores e regras aceitos; nenhuma aeronave é comprada/alugada automaticamente e não há cobranças de manutenção retroativas.
+
+Para preparar os dados sem reinicializar uma missão, após compilar execute `npm run missions:refresh`. O comando cria backup consistente em `BM_DATA_DIR/backups/`, migra a estrutura e as conquistas e repõe ofertas. O processo atualizado ainda precisa ser iniciado para executar os novos recursos. Preserve toda a pasta de dados, incluindo os arquivos auxiliares do SQLite.

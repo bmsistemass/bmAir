@@ -2,13 +2,17 @@
 
 Aplicativo pessoal de missões e carreira para X-Plane 12 no Linux Mint. Interface em português, React e TypeScript; backend Node.js; persistência SQLite nativa do Node. O backend serve o cliente e consulta o simulador. Nenhum plugin nativo é necessário para missões e embarque. Há um protótipo opcional de passageiros 3D, desativado por padrão e ainda sem prova visual no simulador.
 
-Implementa contratos, início na origem, decolagem, acompanhamento, chegada e estacionamento, crédito único, despesa operacional, extrato, cancelamento e retomada após reinício. A malha inicial tem seis contratos entre SBFZ, SNIG e SBJU. Valores e capacidade de transporte são configuráveis.
+Implementa contratos, início na origem, decolagem, acompanhamento, chegada e estacionamento, crédito único, despesa operacional, extrato, cancelamento e retomada após reinício. A malha regional conecta sete aeroportos do Ceará e mantém até 12 contratos disponíveis, com reposição automática após conclusão ou cancelamento. Valores e capacidade de transporte são configuráveis.
 
 Código aberto sob a [licença MIT](LICENSE). Os modelos e a paleta próprios do plugin usam [CC0-1.0](plugin/assets/LICENSE.txt). O X-Plane e seus recursos não são distribuídos com o projeto.
 
 Repositório: [bmsistemass/bmAir](https://github.com/bmsistemass/bmAir). Relate problemas em [Issues](https://github.com/bmsistemass/bmAir/issues).
 
 - [Guia de instalação](docs/installation.md): download, requisitos, configuração, primeiro uso, atualização e solução de problemas.
+- [Níveis, base e categorias de missão](docs/career.md).
+- [Horários, tolerância de 30 minutos e perdas por atraso](docs/schedules.md).
+- [Operação completa: conexões, frota, avaliações, demanda e conquistas](docs/operations.md).
+- [Plano das oito melhorias](docs/roadmap.md).
 - [Como contribuir](CONTRIBUTING.md).
 - [Preparação para publicar no GitHub](docs/github.md).
 
@@ -54,6 +58,41 @@ Edite `.env` para mudar `HOST`, `PORT` ou `BM_DATA_DIR`. Host e porta **do X-Pla
 
 O endereço `localhost` no tablet aponta para o próprio tablet. Todas as requisições do navegador usam a origem do BM Air; só o backend acessa o simulador. O aplicativo não altera o firewall. Se a rede bloquear acesso, confira manualmente as permissões da rede e da porta escolhida. Uso previsto em rede local confiável, sem autenticação e sem publicação na internet.
 
+## Evolução da carreira
+
+A aba **Carreira** reúne XP, cinco níveis de piloto, reputação e categorias liberadas. Missões antigas também contam para a progressão, sem refazer pagamentos. Defina uma base para ativar a continuidade da localização da aeronave: após cada chegada, aceite ofertas naquele aeroporto ou faça um voo de reposicionamento, sem receita e com custo operacional.
+
+Além de táxi aéreo e carga leve, há abastecimento regional, travessias panorâmicas curtas, encomendas expressas com bônus por prazo de voo observado e transporte executivo. Categorias avançadas exigem nível e reputação. Contratos aceitos mantêm as condições fixadas no aceite; uma encomenda expressa atrasada conserva a tarifa base e perde o bônus.
+
+As [regras completas e a migração](docs/career.md) descrevem o funcionamento. As oito etapas do [plano de melhorias](docs/roadmap.md) estão implementadas. No menu **Operação**, aceite contratos com dois ou três trechos e bônus de 15%, compre ou alugue aeronaves, acompanhe manutenção por horas observadas, consulte a demanda de seis horas e veja suas conquistas. O histórico mostra avaliações de pouso e conforto quando há telemetria suficiente. Consulte [as regras e os limites](docs/operations.md).
+
+## Programação e atrasos
+
+Os contratos mostram saída e chegada previstas. Meu voo e Histórico comparam esses horários com os registros reais. O embarque pode ocorrer antecipadamente. Os horários são fixados no aceite e os contratos novos têm **30 minutos de tolerância**, além da espera aeroportuária registrada e observada no solo.
+
+Atrasos que ultrapassam essa margem geram multa de 5% da tarifa base e perda de 10 XP acumulados por bloco iniciado de cinco minutos, até 50% e 100 XP. A missão penalizada não concede XP de conclusão. As perdas são transacionais e únicas; contratos antigos não recebem penalidades retroativas. Consulte [o guia de horários e espera aeroportuária](docs/schedules.md), incluindo os limites ajustados por aeroporto e as regras de sequências.
+
+## Missões e novas conexões
+
+A malha inclui Fortaleza (SBFZ), Iguatu (SNIG), Juazeiro do Norte (SBJU), Aracati (SBAC), Cruz/Jericoacoara (SBJE), Crateús (SNWS) e Camocim (SNWC). O gerador combina origens e destinos diferentes em trechos de 35 a 450 km, alternando passageiros e carga leve. Prioriza a distribuição entre origens e conexões menos usadas, com variação de distâncias e quantidades. A quantidade de passageiros e carga de cada nova oferta respeita os assentos, o combustível planejado e os limites de peso configurados no momento da geração. A demanda do destino influencia novas conexões e tarifas; valores e condições ficam fixados ao aceitar.
+
+Ao iniciar, concluir ou cancelar uma missão, o backend completa a lista para até **12 contratos disponíveis**. Novos contratos recebem novos IDs; os anteriores continuam no histórico com seus pagamentos e despesas. A reposição ocorre separadamente em Carreira e Demo, sem alterar saldo, horas observadas ou uma missão ativa. Se o perfil não comportar nenhum passageiro nem 1 kg de carga, ajuste os pesos em Configurações para permitir a geração. Ofertas já existentes continuam sujeitas à validação de capacidade no aceite.
+
+Na tela **Contratos**, filtre por origem e por transporte. O mapa do painel mostra os sete aeroportos e o trecho selecionado. A existência desses aeroportos no cenário instalado precisa ser conferida no X-Plane; os novos pontos usam coordenadas oficiais e não foram verificados visualmente no simulador. Fontes em [aeroportos](docs/sources.md#aeroportos).
+
+Para aplicar em uma carreira antiga, pare o BM Air, execute `npm run build`, inicie com `npm start` e recarregue a página. Os novos contratos são acrescentados automaticamente, inclusive se as seis missões originais já terminaram. Preserve a pasta de dados; não é necessário recriar o banco.
+
+Também é possível acrescentar ofertas ao banco existente sem reinicializar uma missão ativa. Após compilar, execute:
+
+```bash
+npm run missions:refresh
+# Para o banco de demonstração:
+npm run missions:refresh -- demo
+```
+
+O comando segue `BM_DATA_DIR`, cria uma cópia SQLite consistente em `data/backups/` (ou `BM_DATA_DIR/backups/`), migra a progressão e as categorias de ofertas antigas e insere os contratos necessários para completar 12 disponíveis. Contratos aceitos e voos históricos mantêm seus registros. A reposição contínua após cada voo exige que o servidor esteja executando a versão atualizada.
+
+
 ## Conexão e primeiro voo real
 
 1. Inicie o X-Plane e carregue o **Cessna 172 SP** em um aeroporto de origem disponível.
@@ -87,7 +126,7 @@ Exibe capacidades, IDs e uma amostra, ou termina com código 1 se não puder val
 
 ## Embarque e passageiros 3D opcionais
 
-Meu voo apresenta o manifesto com pessoas, bagagem, massa e assentos. O embarque exige missão aceita, origem, solo, velocidade inferior a dois nós, ausência de pausa/replay e dados válidos. Novas missões de passageiros exigem embarque antes de iniciar; missões legadas já iniciadas mantêm seu progresso. O piloto ocupa o dianteiro esquerdo e até três passageiros usam os demais assentos. Missões de carga não geram personagens.
+Meu voo apresenta o manifesto com pessoas, bagagem, massa e assentos. O embarque exige missão aceita, origem, solo, velocidade inferior a dois nós, ausência de pausa/replay e dados válidos. Novas missões de passageiros exigem embarque antes de iniciar; missões legadas já iniciadas mantêm seu progresso. O piloto tem assento reservado. O manifesto suporta até três passageiros no perfil do C172 e até cinco no Baron, conforme peso e combustível planejados; o 3D continua limitado aos três assentos do C172. Missões de carga não geram personagens.
 
 Após concluir e estacionar no destino, clique em **Desembarcar**. Pouso intermediário não desembarca automaticamente. Cancelamento parado no solo remove a ocupação; em voo ou sem dados confiáveis a remoção fica pendente até uma parada confirmada. Embarque e desembarque não criam receita ou despesa adicional. Peso, combustível e balanceamento continuam sendo preparados manualmente.
 
@@ -127,7 +166,7 @@ Depois de atualizar os arquivos, reinicie o processo do BM Air (`Ctrl+C` no term
 
 Selecione **Demo** no menu. Aceite um contrato, clique em **Preparar telemetria na origem**, depois **Validar origem e iniciar**. No Laboratório de voo, escolha um cenário e clique em **Reproduzir voo**. A reprodução é acelerada, com um segundo virtual por amostra; o mesmo motor de validação processa todas as amostras. O botão de pausa suspende a reprodução. Para experimentar outro cenário, cancele e aceite outro contrato.
 
-A demonstração usa `data/demo.sqlite`; a carreira usa `data/career.sqlite`. Não há endpoint para injetar telemetria ou executar cenários na carreira. Trocar o ambiente na interface não cancela uma missão nem interrompe a outra carreira. Para recriar **apenas a demonstração**, pare o servidor e remova `data/demo.sqlite`, `data/demo.sqlite-wal` e `data/demo.sqlite-shm`, se existirem. A malha contém seis contratos consumíveis nesta versão.
+A demonstração usa `data/demo.sqlite`; a carreira usa `data/career.sqlite`. Não há endpoint para injetar telemetria ou executar cenários na carreira. Trocar o ambiente na interface não cancela uma missão nem interrompe a outra carreira. Para recriar **apenas a demonstração**, pare o servidor e remova `data/demo.sqlite`, `data/demo.sqlite-wal` e `data/demo.sqlite-shm`, se existirem. Carreira e demonstração têm reposição independente de contratos; os seis contratos originais são preservados nas instalações existentes.
 
 Testes automatizados e cenários independentes da interface:
 
@@ -193,4 +232,4 @@ Para backup, pare o backend e copie a pasta `data/`. Não apague o banco da carr
 
 Consulte [o relatório de validação](docs/validation.md) para comandos executados, resultados reais e roteiro pendente. A instalação foi localizada e seus arquivos foram lidos. Uma execução do diagnóstico enviada pelo usuário confirmou descoberta e leitura real pela API v3 do X-Plane 12.4.4. Este sandbox bloqueou as consultas de rede, a abertura da porta HTTP e a execução do navegador. Continuam pendentes o monitoramento contínuo pelo backend, a validação visual, o acesso pelo tablet e o voo real completo. Nenhum arquivo do X-Plane ou regra de firewall foi alterado.
 
-Sem multiplayer, compra de aeronaves ou financiamento. Passageiros 3D são um protótipo opcional com validação real pendente; não constituem requisito para usar a carreira.
+Sem multiplayer ou financiamento. Compra, aluguel e manutenção fictícia estão disponíveis em Operação. Passageiros 3D continuam exclusivos do C172 e são um protótipo opcional com validação real pendente; não constituem requisito para usar a carreira.

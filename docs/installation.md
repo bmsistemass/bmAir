@@ -78,11 +78,11 @@ Mantenha esse terminal aberto e acesse **http://localhost:3000**. Se mudou `PORT
 3. Clique em **Validar origem e iniciar**.
 4. No **Laboratório de voo**, escolha um cenário e clique em **Reproduzir voo**.
 
-A demonstração usa um banco separado e não controla o plugin real. Ela permite conferir a instalação antes de configurar o X-Plane.
+A demonstração usa um banco separado, repõe contratos após conclusão/cancelamento e não controla o plugin real. Ela permite conferir a instalação antes de configurar o X-Plane.
 
 ## 5. Conectar ao X-Plane
 
-1. No mesmo PC, abra o X-Plane e carregue o **Cessna 172 SP**, parado em uma origem disponível: SBFZ, SNIG ou SBJU.
+1. No mesmo PC, abra o X-Plane e carregue o **Cessna 172 SP**, parado em a origem do contrato escolhido. A malha inclui SBFZ, SNIG, SBJU, SBAC, SBJE, SNWS e SNWC; confira a disponibilidade do aeroporto no cenário instalado.
 2. No BM Air, selecione **Carreira** e abra **Configurações**.
 3. Comece com host `127.0.0.1` e porta `8086`. Se iniciou o simulador com `--web_server_port=...`, informe essa porta.
 4. Confira a política de tráfego nas configurações de rede do X-Plane e clique em **Reconectar** no BM Air.
@@ -143,7 +143,25 @@ npm run build
 npm start
 ```
 
-Recarregue a página no navegador. As migrações são aplicadas ao iniciar; não apague `career.sqlite` para atualizar. Se mudou o código do plugin, recompile-o e, com o X-Plane fechado, execute o mesmo comando de instalação trocando `--install` por `--update`. O instalador guarda uma cópia da versão anterior em `Output/BMAirPassengers-backups/`.
+Recarregue a página no navegador. A atualização da malha acrescenta contratos automaticamente e preserva os antigos, mesmo se todos já foram concluídos. As migrações são aplicadas ao iniciar; não apague `career.sqlite` para atualizar. Se mudou o código do plugin, recompile-o e, com o X-Plane fechado, execute o mesmo comando de instalação trocando `--install` por `--update`. O instalador guarda uma cópia da versão anterior em `Output/BMAirPassengers-backups/`.
+
+## Repor contratos em uma carreira existente
+
+A versão atual repõe até 12 ofertas ao iniciar e após concluir/cancelar missões. Para acrescentar contratos imediatamente em um banco já criado, sem reinicializar uma missão em voo, use na raiz do projeto compilado:
+
+```bash
+npm run missions:refresh
+```
+
+O comando usa a carreira por padrão, respeita `BM_DATA_DIR` e cria um backup consistente na subpasta `backups/` antes de migrar a progressão/categorias e inserir ofertas. Para a demonstração, use `npm run missions:refresh -- demo`. A progressão é calculada uma vez a partir do histórico e ofertas antigas podem receber categorias. Saldo, voos históricos, manifesto, configurações e missão ativa são preservados. Consulte as [regras de carreira](career.md). Reinicie o backend atualizado quando puder para habilitar a reposição contínua após cada voo.
+
+## Recursos de operação
+
+Após reiniciar a versão atualizada, abra **Operação** para conexões com várias etapas, frota, demanda e conquistas. O C172 inicial é preservado como próprio. O uso de outro modelo exige carregá-lo manualmente no X-Plane; o aplicativo não distribui aeronaves do simulador. Consulte [o guia da operação](operations.md).
+
+## Horários e espera do aeroporto
+
+Contratos novos mostram saída/chegada previstas e conservam os horários reais. Há tolerância de 30 minutos, ampliada pela espera aeroportuária registrada em Meu voo. Atrasos além disso geram multa e retirada de XP acumulado; voos antigos não recebem cobranças retroativas. O embarque antecipado continua permitido. Veja [o guia de horários](schedules.md).
 
 ## Problemas comuns
 

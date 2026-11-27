@@ -23,6 +23,7 @@
     "check:xplane": "node build/scripts/check-xplane.js",
     "demo:replay": "node build/scripts/replay.js",
     "check:3d": "node --env-file-if-exists=.env build/scripts/check-3d.js",
+    "missions:refresh": "node --env-file-if-exists=.env build/scripts/refresh-contracts.js",
     "prepare:3d": "bash plugin/scripts/fetch-sdk.sh"
   },
   "dependencies": {

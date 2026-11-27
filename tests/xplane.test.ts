@@ -35,7 +35,7 @@ function mock(options: {
     }) as typeof fetch;
     return { fetcher, requests, changeIds: () => offset += 100 };
 }
-test('descobre capabilities, nomes e IDs a cada conexão; só usa GET', async () => { const m = mock(), xp = new XPlane(() => defaults, () => { }, () => { }, m.fetcher); await xp.discover(); assert.equal(xp.connection.api, 'v3'); assert.equal(xp.connection.version, '12.mock'); const first = { ...xp.connection.ids }, t = await xp.poll(); assert.equal(t.onGround, true); assert.equal(t.paused, false); assert.equal(t.fuelKg, 90); assert.equal(t.aircraftPath, aircraftProfile.path); m.changeIds(); await xp.discover(); assert.notEqual(xp.connection.ids.lat, first.lat); assert.equal((await xp.poll()).fuelKg, 90); assert.ok(m.requests.every(r => r.method === 'GET')); assert.equal(m.requests.filter(r => r.path.endsWith('/datarefs')).length, 16); });
+test('descobre capabilities, nomes e IDs a cada conexão; só usa GET', async () => { const m = mock(), xp = new XPlane(() => defaults, () => { }, () => { }, m.fetcher); await xp.discover(); assert.equal(xp.connection.api, 'v3'); assert.equal(xp.connection.version, '12.mock'); const first = { ...xp.connection.ids }, t = await xp.poll(); assert.equal(t.onGround, true); assert.equal(t.paused, false); assert.equal(t.fuelKg, 90); assert.equal(t.aircraftPath, aircraftProfile.path); m.changeIds(); await xp.discover(); assert.notEqual(xp.connection.ids.lat, first.lat); assert.equal((await xp.poll()).fuelKg, 90); assert.ok(m.requests.every(r => r.method === 'GET')); assert.equal(m.requests.filter(r => r.path.endsWith('/datarefs')).length, Object.keys(DATAREFS).length * 2); });
 test('API v1 só é usada após ausência de capabilities e confirmação de datarefs', async () => { const m = mock({ v1: true }), xp = new XPlane(() => defaults, () => { }, () => { }, m.fetcher); await xp.discover(); assert.equal(xp.connection.api, 'v1'); assert.equal(xp.connection.version, null); assert.ok(m.requests.some(r => r.path === '/api/v1/datarefs')); });
 test('403 não provoca suposição de versão; valor ausente nunca vira zero/false', async () => { const blocked = mock({ failCapabilities: 403 }), xp = new XPlane(() => defaults, () => { }, () => { }, blocked.fetcher); await assert.rejects(() => xp.discover(), /403/); assert.equal(blocked.requests.length, 1); const missing = mock({ missing: 'paused', badValue: 'speedMps' }), other = new XPlane(() => defaults, () => { }, () => { }, missing.fetcher); await other.discover(); const t = await other.poll(); assert.equal(t.paused, null); assert.equal(t.speedMps, null); assert.ok(other.connection.unavailable.includes('paused')); assert.ok(other.connection.unavailable.includes('speedMps')); });
 
@@ -68,4 +68,16 @@ test('diagnóstico pontual propaga falha de leitura sem declarar conexão bem-su
     await assert.rejects(() => diagnose(xp), /Conexão interrompida/);
     assert.equal(xp.connection.connected, false);
     assert.equal(xp.connection.lastUpdate, null);
+});
+
+test('telemetria opcional de avaliação ausente ou com erro não interrompe os dados essenciais', async () => {
+    const m=mock({missing:'normalG'}),xp=new XPlane(()=>defaults,()=>{},()=>{},m.fetcher);
+    await xp.discover();const missing=await xp.poll();
+    assert.equal(missing.normalG,null);assert.ok(xp.connection.unavailable.includes('normalG'));
+    assert.equal(missing.onGround,true);assert.ok(missing.lat!==null);
+    const other=mock(),gId=Object.keys(DATAREFS).indexOf('normalG')+1;
+    const fetcher=(async(input:RequestInfo|URL,init?:RequestInit)=>new URL(String(input)).pathname.endsWith(`/datarefs/${gId}/value`)?new Response('{}',{status:500}):other.fetcher(input,init)) as typeof fetch;
+    const degraded=new XPlane(()=>defaults,()=>{},()=>{},fetcher);
+    await degraded.discover();const partial=await degraded.poll();
+    assert.equal(partial.normalG,null);assert.equal(partial.paused,false);assert.ok(partial.lat!==null);
 });

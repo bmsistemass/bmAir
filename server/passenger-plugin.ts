@@ -19,7 +19,7 @@ export class PassengerPlugin {
     desired() {
         const c = this.store.visualConfig(), manifest = this.store.occupiedManifest();
         let mask = 0;
-        if (c.enabled && manifest) for (const p of manifest.passengers) mask |= 1 << passengerSeats.indexOf(p.seat);
+        if (c.enabled && manifest && this.store.get(manifest.missionId).fleet?.model !== 'baron58') for (const p of manifest.passengers) { const index = passengerSeats.findIndex(seat => seat === p.seat); if (index >= 0) mask |= 1 << index; }
         let visualMask = mask;
         if (c.limit === 1) visualMask = mask & -mask;
         return { ...c, mission: manifest?.missionId ?? '', mask, visualMask };
@@ -41,6 +41,8 @@ export class PassengerPlugin {
         const d = this.desired(), a = this.ack;
         const base = { enabled: d.enabled, limit: d.limit, aircraftPath: t?.aircraftPath ?? a?.path ?? null, lastSeen: a?.at ?? null, renderedSeats: [] as VisualState['renderedSeats'], revision: null as number | null };
         const result = (status: VisualState['status'], message: string): VisualState => ({ ...base, status, message });
+        const occupied = this.store.occupiedManifest();
+        if (occupied && this.store.get(occupied.missionId).fleet?.model === 'baron58') return result('incompatible', 'O manifesto suporta cinco passageiros; o plugin 3D continua exclusivo do C172.');
         if (!d.enabled) return result('disabled', 'Passageiros 3D desativados. O manifesto funciona sem plugin. Prova visual no simulador ainda pendente.');
         if (t?.aircraftPath && t.aircraftPath !== aircraftProfile.path) return result('incompatible', 'Passageiros 3D indisponíveis para esta aeronave. O manifesto continua funcional.');
         if (this.error) return result('error', this.error);

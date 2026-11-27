@@ -1,4 +1,7 @@
 import type { BoardingView, VisualState } from './passengers.js';
+import type { CareerView, MissionCategory, MissionTerms } from './career.js';
+import type { FleetAssignment, FlightEvaluation, OperationsView, QualityRuntime } from './operations.js';
+import type { AirportWait, MissionSchedule, Punctuality } from './schedule.js';
 export type Mode = 'career' | 'demo';
 export interface Airport {
     code: string;
@@ -33,6 +36,8 @@ export interface Settings {
 export const defaults: Settings = { host: '127.0.0.1', port: 8086, initialBalance: 5000, fixedPay: 180, perKm: 2.5, perPassenger: 90, perCargoKg: 2, hourlyCost: 220,
     proximityKm: 2, staleMs: 2500, maxSpeedMps: 100, pilotKg: 80, passengerKg: 85, baggageKg: 10, seats: 4, emptyKg: 780.63, maxTakeoffKg: 1160.3, plannedFuelKg: 100, maxFuelKg: 158.76, maxCargoKg: 90 };
 export interface Telemetry {
+    verticalSpeedMps?: number | null;
+    normalG?: number | null;
     aircraftPath?: string | null;
     at: number;
     lat: number | null;
@@ -54,6 +59,7 @@ export interface Connection {
     capabilities: unknown;
 }
 export interface Runtime {
+    quality?: QualityRuntime;
     started: boolean;
     tookOff: boolean;
     airSeconds: number;
@@ -67,10 +73,19 @@ export interface Runtime {
 }
 export type Status = 'available' | 'accepted' | 'in_progress' | 'completed' | 'cancelled';
 export interface Mission {
+    schedule?: MissionSchedule;
+    airportWait?: AirportWait;
+    punctuality?: Punctuality;
+    fleet?: FleetAssignment;
+    evaluation?: FlightEvaluation;
+    journeyId?: string;
+    journeyLeg?: number;
     id: string;
     origin: Airport;
     destination: Airport;
-    type: 'passengers' | 'cargo';
+    type: 'passengers' | 'cargo' | 'reposition';
+    category?: MissionCategory;
+    terms?: MissionTerms;
     passengers: number;
     cargoKg: number;
     distanceKm: number;
@@ -101,6 +116,9 @@ export interface FlightTime {
     lastUpdate: number | null;
 }
 export interface State {
+    now: number;
+    operations: OperationsView;
+    career: CareerView;
     resumeReviewRecoverable: boolean;
     boarding: BoardingView;
     passengers3d: VisualState;

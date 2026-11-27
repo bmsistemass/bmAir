@@ -44,7 +44,18 @@ Fonte principal: **DECEA / AISWEB / ROTAER**, consultada em 24/11/2026. Coordena
 | [SNIG](https://aisweb.decea.mil.br/?i=aerodromos&codigo=SNIG) | Iguatu / Iguatu | 06 20 48S / 039 17 40W | -6,346666667 / -39,294444444 |
 | [SBJU](https://aisweb.decea.mil.br/?i=aerodromos&codigo=SBJU) | Juazeiro do Norte / Orlando Bezerra de Menezes | 07 13 09S / 039 16 10W | -7,219166667 / -39,269444444 |
 
-Também foram confirmados os três identificadores no arquivo local:
+Ampliação consultada em **27/11/2026**, também com coordenadas de referência publicadas no AISWEB/ROTAER:
+
+| Identificador | Cidade / nome | Coordenadas publicadas | Graus decimais usados |
+| --- | --- | --- | --- |
+| [SBAC](https://aisweb.decea.mil.br/?i=aerodromos&codigo=SBAC) | Aracati / Aeroporto Regional de Canoa Quebrada Dragão do Mar | 04 34 07S / 037 48 17W | -4,568611111 / -37,804722222 |
+| [SBJE](https://aisweb.decea.mil.br/?i=aerodromos&codigo=SBJE) | Cruz / Comandante Ariston Pessoa (região de Jericoacoara) | 02 54 24S / 040 21 29W | -2,906666667 / -40,358055556 |
+| [SNWS](https://aisweb.decea.mil.br/?i=aerodromos&codigo=SNWS) | Crateús / Crateús | 05 12 40S / 040 42 15W | -5,211111111 / -40,704166667 |
+| [SNWC](https://aisweb.decea.mil.br/?i=aerodromos&codigo=SNWC) | Camocim / Aeroporto de Camocim | 02 53 45S / 040 51 32W | -2,895833333 / -40,858888889 |
+
+A ampliação usa essas referências para distâncias, mapa e validação de proximidade no jogo. Os quatro novos pontos ainda não foram conferidos no cenário do usuário. O limite de 35–450 km, a seleção das conexões e as quantidades transportadas são escolhas de jogo; não são rotas reais publicadas nem cálculo de autonomia.
+
+Também foram confirmados os três identificadores **originais** no arquivo local:
 
 ```text
 Global Scenery/Global Airports/Earth nav data/apt.dat
@@ -88,3 +99,12 @@ A variante analógica acima foi examinada para o protótipo, sem alteração. O 
 O catálogo local também confirmou `sim/aircraft/view/acf_relative_path` (byte[]), `sim/aircraft/weight/acf_cgY_original` e `acf_cgZ_original` (pés), e `sim/flightmodel2/misc/cg_offset_x`/`cg_offset_z` (metros). O backend lê o caminho opcional via GET da Web API; os offsets são somente lidos pelo plugin. A função documentada de identificação nativa é `XPLMGetNthAircraftModel(0, ...)`. Os símbolos de associação/criação de instâncias foram encontrados com `nm -D` na biblioteca instalada.
 
 Fontes, comandos, compatibilidade exata e limitações: [relatório de passageiros](passenger-stage.md). O SDK oficial e o CMake não estavam instalados no ambiente de trabalho, e a compilação com SDK/prova no simulador não foi concluída. Isso não demonstra impossibilidade técnica.
+
+
+## Frota e avaliação do voo
+
+Consulta em 27/11/2026. O [manual do Baron B58 distribuído pela Laminar Research](https://x-plane.com/manuals/Baron_Pilot_Operating_Manual.pdf?v=2024-02-09) informa, na tabela de especificações, peso vazio de 1.828 kg, peso máximo de decolagem de 2.495 kg e combustível de 1.164 lb (aproximadamente 528 kg). O catálogo usa essas referências como ponto inicial de planejamento do jogo, com uma configuração de seis assentos totais. Combustível planejado de 200 kg, carga de 300 kg, custo por hora, preços de compra/aluguel e manutenção são escolhas fictícias; não são preços reais ou limites certificados de compartimento. O perfil deve ser conferido no modelo efetivamente carregado pelo usuário. A busca posterior localizou `Aircraft/Laminar Research/Beechcraft Baron 58/Baron_58.acf`. Esse arquivo informa 3.983 lb de peso vazio, 5.500 lb de peso máximo e 1.200 lb de combustível máximo, valores que diferem parcialmente do manual. O catálogo mantém o ponto inicial do manual; ajuste o perfil na interface ao usar essa variante local. A identificação usa o nome do ACF, sem redistribuir seus arquivos.
+
+Os datarefs `sim/flightmodel/position/local_vy` (float, m/s) e `sim/flightmodel/forces/g_nrml` (float, múltiplos de g) foram confirmados no `Resources/plugins/DataRefs.txt` da instalação local. A direção vertical positiva e a unidade do vetor de velocidade são descritas na [documentação oficial de posição e velocidade](https://developer.x-plane.com/article/movingtheplane/). O aplicativo somente lê esses dados; a descoberta de IDs continua sendo feita pela Web API em cada conexão.
+
+Os limites de pontuação, a ponderação 60%/40%, a cobertura mínima de 50%, os ciclos de demanda e as conquistas são regras próprias do jogo, documentadas em [operations.md](operations.md). A leitura a cada aproximadamente 500 ms é uma aproximação do toque, sem medição exata de impacto. Dados de qualidade ausentes não bloqueiam missões e não recebem nota estimada.

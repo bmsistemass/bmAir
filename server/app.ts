@@ -10,6 +10,7 @@ import { XPlane, emptyConnection } from './xplane.js';
 import { settingsSchema } from './config.js';
 import { flight, initialDemo, scenarios, type Scenario, type Frame } from './demo.js';
 import type { Mode, State, Telemetry } from '../shared/model.js';
+import type { AirportDelayReason } from '../shared/schedule.js';
 export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch; pluginTransport?: boolean } = {}) {
     mkdirSync(dataDir, { recursive: true });
     const stores = { career: new Store(resolve(dataDir, 'career.sqlite')), demo: new Store(resolve(dataDir, 'demo.sqlite')) };
@@ -35,7 +36,7 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
     const stopDemo = () => { if (demoTimer)
         clearTimeout(demoTimer); demoTimer = null; iterator = null; dc.connected = false; suspend('demo'); };
     const prepareDemo = () => { const m = stores.demo.active(); if (m?.runtime.started)
-        throw Error('Missão já iniciada. Execute o cenário ou retome após reinício.'); dt = initialDemo(m); virtualNow = dt.at; dc.connected = true; dc.lastUpdate = Date.now(); };
+        throw Error('Missão já iniciada. Execute o cenário ou retome após reinício.'); dt = initialDemo(m,Math.max(virtualNow,Date.now())); virtualNow = dt.at; dc.connected = true; dc.lastUpdate = Date.now(); };
     const runDemo = (scenario: Scenario) => {
         if (iterator)
             throw Error('Uma reprodução já está em execução.');
@@ -87,11 +88,11 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
     }, 500);
     const state = (mode: Mode): State => {
         const store = stores[mode], connection = mode === 'career' ? xplane.connection : dc;
-        const missions = store.missions().map(m => m.status === 'available' ? quote(m, store.settings()) : m);
         const telemetry = mode === 'career' ? xplane.telemetry : dt;
-        const now = mode === 'career' ? Date.now() : virtualNow;
+        const now = mode === 'career' ? Date.now() : Math.max(virtualNow,Date.now());
+        const missions = store.missions().map(m => m.status === 'available' ? quote(m, store.settings(), now) : m);
         const passengers3d = mode === 'career' ? plugin.view(telemetry) : { status: 'disabled' as const, enabled: false, limit: 1 as const, message: 'Demo não envia comandos ao plugin do simulador real.', aircraftPath: null, lastSeen: null, renderedSeats: [], revision: null };
-        return { mode, resumeReviewRecoverable: engines[mode].canRecoverResumeReview(), boarding: boarding[mode].view(telemetry, connection.connected, now), passengers3d, flightTime: clocks[mode].snapshot(connection.connected, mode === 'career' ? Date.now() : virtualNow), settings: store.settings(), connection: { ...connection, stale: connection.lastUpdate === null || Date.now() - connection.lastUpdate > (store.active()?.rules?.staleMs ?? store.settings().staleMs) || (mode === 'demo' && dt !== null && virtualNow - dt.at > store.settings().staleMs) }, telemetry: mode === 'career' ? xplane.telemetry : dt, missions, active: missions.find(m => m.status === 'accepted' || m.status === 'in_progress') ?? null, ledger: store.ledger(), balanceCents: store.balance(), demoRunning: !!iterator };
+        return { mode, now, operations: store.operations(now), career: store.career(), resumeReviewRecoverable: engines[mode].canRecoverResumeReview(), boarding: boarding[mode].view(telemetry, connection.connected, now), passengers3d, flightTime: clocks[mode].snapshot(connection.connected, mode === 'career' ? Date.now() : virtualNow), settings: store.settings(), connection: { ...connection, stale: connection.lastUpdate === null || Date.now() - connection.lastUpdate > (store.active()?.rules?.staleMs ?? store.settings().staleMs) || (mode === 'demo' && dt !== null && virtualNow - dt.at > store.settings().staleMs) }, telemetry: mode === 'career' ? xplane.telemetry : dt, missions, active: missions.find(m => m.status === 'accepted' || m.status === 'in_progress') ?? null, ledger: store.ledger(), balanceCents: store.balance(), demoRunning: !!iterator };
     };
     const send = (res: ServerResponse, status: number, body: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
     const body = async (req: IncomingMessage) => { let raw = ''; for await (const chunk of req) {
@@ -134,6 +135,36 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
                     if (mode === 'career')
                         xplane.start();
                 }
+                else if (action === 'fleet') {
+                    if (!['buy','rent','select','return','service'].includes(input.action)) throw Error('Operação de frota inválida.');
+                    const c = mode === 'career' ? xplane.connection : dc, telemetry = mode === 'career' ? xplane.telemetry : dt;
+                    if (c.connected && (!telemetry?.onGround || telemetry.speedMps == null || telemetry.speedMps * 1.943844492 >= 2)) throw Error('Pare a aeronave no solo antes de gerenciar a frota.');
+                    const target = input.action === 'buy' || input.action === 'rent' ? input.model : input.aircraftId;
+                    if (input.action !== 'service' && typeof target !== 'string') throw Error('Informe a aeronave.');
+                    store.fleetAction(input.action, target);
+                }
+                else if (action === 'journey-start' || action === 'journey-next' || action === 'journey-cancel') {
+                    if (mode === 'demo' && iterator) throw Error('Aguarde o fim da reprodução antes de alterar a sequência.');
+                    if (action === 'journey-start') {
+                        if (typeof input.id !== 'string') throw Error('Informe a sequência escolhida.');
+                        store.startJourney(input.id,mode==='career'?Date.now():Math.max(virtualNow,Date.now()));
+                    } else if (action === 'journey-next') store.nextJourneyLeg(mode==='career'?Date.now():Math.max(virtualNow,Date.now()));
+                    else store.cancelJourney();
+                    if (mode === 'demo' && action !== 'journey-cancel') { dc.connected = false; dt = null; suspend('demo'); }
+                }
+                else if (action === 'base') {
+                    if (typeof input.airportCode !== 'string') throw Error('Informe o aeroporto da base.');
+                    store.chooseBase(input.airportCode.trim().toUpperCase());
+                }
+                else if (action === 'reposition') {
+                    if (typeof input.destination !== 'string') throw Error('Informe o destino do reposicionamento.');
+                    engine.reposition(input.destination.trim().toUpperCase());
+                    if (mode === 'demo') { dc.connected = false; dt = null; suspend('demo'); }
+                }
+                else if (action === 'confirm-location') {
+                    const connection = mode === 'career' ? xplane.connection : dc;
+                    engine.confirmLocation(mode === 'career' ? xplane.telemetry : dt, connection.connected, mode === 'career' ? Date.now() : virtualNow);
+                }
                 else if (action === 'connect') {
                     if (mode === 'career')
                         xplane.start();
@@ -141,7 +172,7 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
                         prepareDemo();
                 }
                 else if (action === 'accept') {
-                    engine.accept(String(input.id));
+                    engine.accept(String(input.id),mode==='career'?Date.now():Math.max(virtualNow,Date.now()));
                     if (mode === 'demo' && !iterator) {
                         dc.connected = false;
                         suspend('demo');
@@ -163,6 +194,13 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
                     }
                     engine.resume(mode === 'career' ? xplane.telemetry : dt, c.connected, mode === 'career' ? Date.now() : virtualNow);
                 }
+                else if (action === 'airport-wait') {
+                    const mission=store.active();
+                    if(typeof input.missionId!=='string' || mission?.id!==input.missionId) throw Error('A missão mudou; atualize antes de registrar a espera.');
+                    if(typeof input.enabled!=='boolean' || (input.enabled && typeof input.reason!=='string')) throw Error('Informe o estado e o motivo da espera aeroportuária.');
+                    const c=mode==='career'?xplane.connection:dc;
+                    engine.airportWait(input.enabled,input.reason as AirportDelayReason,mode==='career'?xplane.telemetry:dt,c.connected,mode==='career'?Date.now():virtualNow);
+                }
                 else if (action === 'board' || action === 'disembark') {
                     const current = boarding[mode].view(mode === 'career' ? xplane.telemetry : dt, (mode === 'career' ? xplane.connection : dc).connected, mode === 'career' ? Date.now() : virtualNow);
                     if (typeof input.missionId !== 'string' || current.manifest?.missionId !== input.missionId) throw Error('O manifesto mudou; atualize o voo antes de continuar.');
@@ -178,7 +216,7 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
                     const currentTelemetry = mode === 'career' ? xplane.telemetry : dt;
                     const wasConnected = (mode === 'career' ? xplane.connection : dc).connected;
                     if (mode === 'demo') stopDemo();
-                    engine.cancel();
+                    engine.cancel(mode==='career'?Date.now():virtualNow);
                     boarding[mode].processPending(currentTelemetry, wasConnected, mode === 'career' ? Date.now() : virtualNow);
                 }
                 else if (mode === 'demo' && action === 'run') {

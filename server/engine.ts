@@ -1,4 +1,10 @@
-import { distance, type Telemetry, type Mission } from '../shared/model.js';
+import { distance, newRuntime, type Telemetry, type Mission } from '../shared/model.js';
+import { contractAccessError } from '../shared/career.js';
+import { airports } from './airports.js';
+import { fleetAssignment } from './fleet.js';
+import { aircraftCatalog } from '../shared/operations.js';
+import { observeQuality } from './rating.js';
+import { airportDelayReasons, airportPhase, observeAirportWait, resetAirportObservation, type AirportDelayReason } from '../shared/schedule.js';
 import { Store, quote, loadError } from './store.js';
 import { legacyResumeReviewRecoverable } from './resume-review.js';
 export function valid(t: Telemetry | null, now: number, staleMs: number): t is Telemetry & {
@@ -12,10 +18,38 @@ export function valid(t: Telemetry | null, now: number, staleMs: number): t is T
 }
 export class Engine {
     constructor(public store: Store) { }
-    accept(id: string) { this.store.transaction(() => { if (this.store.active())
+    accept(id: string, now = Date.now()) { this.store.transaction(() => { if (this.store.journey()) throw Error('Conclua ou cancele a sequência antes de aceitar outro contrato.'); if (this.store.active())
         throw Error('Já existe uma missão ativa.'); if(this.store.occupiedManifest()) throw Error('Desembarque os passageiros anteriores antes de aceitar outra missão.'); const m = this.store.get(id); if (m.status !== 'available')
-        throw Error('Este contrato já foi utilizado.'); const s = this.store.settings(); const error = loadError(m, s); if (error)
-        throw Error(error); Object.assign(m, quote(m, s), { rules: s, status: 'accepted', acceptedAt: Date.now() }); this.store.save(m); this.store.createManifest(m); this.store.event(id, 'Contrato aceito; regras e pagamento fixados.'); }); }
+        throw Error('Este contrato já foi utilizado.'); const s = this.store.settings(); const error = contractAccessError(m, this.store.career()) ?? loadError(m, s); if (error)
+        throw Error(error); Object.assign(m, quote(m, s, now), { fleet: fleetAssignment(this.store.db), rules: s, status: 'accepted', acceptedAt: now }); this.store.save(m); this.store.createManifest(m); this.store.event(id, 'Contrato aceito; regras e pagamento fixados.'); }); }
+    reposition(destinationCode: string) {
+        this.store.transaction(() => {
+            if (this.store.journey()) throw Error('Conclua ou cancele a sequência antes de reposicionar.');
+            if (this.store.active() || this.store.occupiedManifest()) throw Error('Conclua a missão e desembarque antes de reposicionar.');
+            const profile = this.store.career();
+            if (!profile.baseAirportCode || !profile.locationAirportCode) throw Error('Defina a base e confirme a localização da aeronave primeiro.');
+            const origin = airports.find(a => a.code === profile.locationAirportCode), destination = airports.find(a => a.code === destinationCode);
+            if (!origin || !destination || origin.code === destination.code) throw Error('Escolha outro aeroporto da malha para reposicionar.');
+            const km = distance(origin, destination);
+            if (km > 450) throw Error('Reposicionamento limitado a 450 km por trecho. Faça uma parada intermediária.');
+            const sequence = this.store.missions().reduce((max, m) => Math.max(max, Number(/^RP-(\d+)$/.exec(m.id)?.[1] ?? 0)), 0) + 1;
+            const settings = this.store.settings();
+            const mission: Mission = { id: `RP-${String(sequence).padStart(3, '0')}`, origin, destination, distanceKm: km, type: 'reposition', category: 'reposition', passengers: 0, cargoKg: 0,
+                payCents: 0, costCents: 0, loadKg: 0, totalKg: 0, runtime: newRuntime(), status: 'accepted', rules: settings, acceptedAt: Date.now(), departureAt: null, arrivalAt: null, finishedAt: null };
+            Object.assign(mission, quote(mission, settings), { fleet: fleetAssignment(this.store.db) });
+            const error = loadError(mission, settings);
+            if (error) throw Error(error);
+            this.store.save(mission);
+            this.store.event(mission.id, 'Reposicionamento aceito: sem receita, com custo por tempo de voo observado.');
+        });
+    }
+    confirmLocation(t: Telemetry | null, connected: boolean, now = Date.now()) {
+        if (!connected || !valid(t, now, this.store.settings().staleMs) || !t.onGround || t.speedMps * 1.943844492 >= 2)
+            throw Error('Confirme a localização parado no solo, com telemetria válida, sem pausa ou replay.');
+        const nearby = airports.map(airport => ({ airport, km: distance(t, airport) })).sort((a, b) => a.km - b.km)[0];
+        if (nearby.km > this.store.settings().proximityKm) throw Error('A aeronave precisa estar próxima de um aeroporto da malha.');
+        this.store.confirmLocation(nearby.airport.code);
+    }
     start(t: Telemetry | null, connected: boolean, now = Date.now()) {
         const m = this.required(), s = m.rules!;
         const manifest = this.store.manifest(m.id);
@@ -26,9 +60,15 @@ export class Engine {
             throw Error('Aguarde telemetria válida, sem pausa, antes de iniciar.');
         if (!t.onGround || distance(t, m.origin) > s.proximityKm)
             throw Error('Inicie no solo, próximo da origem.');
+        if (m.fleet?.requireIdentity) {
+            const expected = aircraftCatalog[m.fleet.model];
+            if (!t.aircraftPath || !t.aircraftPath.endsWith(expected.pathSuffix)) throw Error(`Carregue ${expected.name} no simulador e aguarde a identificação da aeronave.`);
+        }
         if (t.fuelKg !== null && s.emptyKg + s.pilotKg + m.loadKg + t.fuelKg > s.maxTakeoffKg)
             throw Error('Combustível observado excede o peso máximo com este transporte. Ajuste manualmente no simulador.');
         m.runtime.started = true;
+        observeAirportWait(m, t);
+        if (m.airportWait) m.airportWait.departureOriginSeconds = m.airportWait.originSeconds;
         m.departureAt = t.at;
         m.runtime.previous = t;
         m.runtime.anchor = t;
@@ -37,9 +77,37 @@ export class Engine {
     }
     required() { const m = this.store.active(); if (!m)
         throw Error('Nenhuma missão ativa.'); return m; }
-    suspend() { const m = this.store.active(); if (!m || !m.runtime.started)
-        return; const r = m.runtime; if (!r.previous && r.takeoffSeconds === 0 && r.parkedSeconds === 0)
-        return; r.previous = null; r.takeoffSeconds = 0; r.parkedSeconds = 0; this.store.save(m); }
+    airportWait(enabled: boolean, reason: AirportDelayReason, t: Telemetry | null, connected: boolean, now = Date.now()) {
+        this.store.transaction(() => {
+            const m = this.required();
+            if (!m.schedule) throw Error('Este contrato antigo não tem programação nem multa por horário.');
+            if (!enabled) {
+                if (!m.airportWait?.active) return;
+                if (connected && valid(t,now,m.rules!.staleMs)) observeAirportWait(m,t);
+                m.airportWait.active=false;
+                resetAirportObservation(m);
+                m.runtime.parkedSeconds=0;
+                this.store.save(m);
+                this.store.event(m.id,'Espera aeroportuária encerrada; somente os segundos observados serão tolerados.');
+                return;
+            }
+            if (!Object.hasOwn(airportDelayReasons,reason)) throw Error('Informe um motivo válido para a espera aeroportuária.');
+            if (!connected || !valid(t,now,m.rules!.staleMs) || !airportPhase(m,t) || m.runtime.needsResume) throw Error('Registre a espera parado na origem ou no destino, com telemetria válida e missão revalidada.');
+            if (m.airportWait?.active) return;
+            const wait = m.airportWait ?? { active:false,reason,originSeconds:0,destinationSeconds:0,departureOriginSeconds:null,previousAt:null,previousPhase:null };
+            Object.assign(wait,{ active:true,reason,previousAt:t.at,previousPhase:airportPhase(m,t) });
+            m.airportWait=wait;
+            m.runtime.parkedSeconds=0;
+            this.store.save(m);
+            this.store.event(m.id,`Espera aeroportuária registrada: ${airportDelayReasons[reason]}.`);
+        });
+    }
+    suspend() {
+        const m=this.store.active(); if (!m) return;
+        const waitChanged=resetAirportObservation(m), r=m.runtime;
+        if (!r.started || (!r.previous && r.takeoffSeconds===0 && r.parkedSeconds===0)) { if(waitChanged)this.store.save(m);return; }
+        r.previous=null;r.takeoffSeconds=0;r.parkedSeconds=0;this.store.save(m);
+    }
     checkJump(m: Mission, t: Telemetry) {
         const a = m.runtime.anchor;
         if (!a || a.lat === null || a.lon === null || t.lat === null || t.lon === null)
@@ -80,13 +148,14 @@ export class Engine {
             r.anchor = t;
             r.parkedSeconds = 0;
             r.takeoffSeconds = 0;
+            resetAirportObservation(m);
             this.store.save(m);
             this.store.event(m.id, 'Retomada revalidada; contadores contínuos reiniciados.');
         });
     }
     ingest(t: Telemetry, connected = true, now = Date.now()) {
         const m = this.store.active();
-        if (!m || !m.runtime.started)
+        if (!m)
             return;
         const r = m.runtime, s = m.rules!;
         if (!connected || !valid(t, now, s.staleMs)) {
@@ -97,6 +166,10 @@ export class Engine {
             return;
         if (r.anchor && t.at <= r.anchor.at)
             return;
+        const wasWaiting=m.airportWait?.active;
+        const waitChanged=observeAirportWait(m,t);
+        if (wasWaiting && !m.airportWait?.active) this.store.event(m.id,'Espera aeroportuária encerrada ao movimentar a aeronave ou sair da área permitida.');
+        if (!r.started) { if(waitChanged)this.store.save(m);return; }
         this.checkJump(m, t);
         const p = r.previous;
         const dt = p && (t.at > p.at) && (t.at - p.at <= s.staleMs) ? (t.at - p.at) / 1000 : 0;
@@ -118,7 +191,8 @@ export class Engine {
         }
         else
             r.takeoffSeconds = 0;
-        const parked = t.onGround && t.speedMps * 1.943844492 < 2 && distance(t, m.destination) <= s.proximityKm;
+        observeQuality(m, p, t, dt);
+        const parked = !m.airportWait?.active && t.onGround && t.speedMps * 1.943844492 < 2 && distance(t, m.destination) <= s.proximityKm;
         const previousParked = p?.onGround && p.speedMps !== null && p.speedMps * 1.943844492 < 2 && p.lat !== null && p.lon !== null && distance({ lat: p.lat, lon: p.lon }, m.destination) <= s.proximityKm;
         r.parkedSeconds = parked && r.tookOff && r.airSeconds >= 10 ? (previousParked ? r.parkedSeconds + dt : 0) : 0;
         r.previous = t;
@@ -128,5 +202,5 @@ export class Engine {
         else
             this.store.save(m);
     }
-    cancel() { this.store.settle(this.required(), true); }
+    cancel(now = Date.now()) { this.store.settle(this.required(), true, now); }
 }
