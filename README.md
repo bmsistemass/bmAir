@@ -66,7 +66,7 @@ Após um voo livre, o aeroporto da carreira e da aeronave selecionada também ac
 
 Além de táxi aéreo e carga leve, há abastecimento regional, travessias panorâmicas curtas, encomendas expressas com bônus por prazo de voo observado e transporte executivo. Categorias avançadas exigem nível e reputação. Contratos aceitos mantêm as condições fixadas no aceite; uma encomenda expressa atrasada conserva a tarifa base e perde o bônus.
 
-As [regras completas e a migração](docs/career.md) descrevem o funcionamento. As oito etapas do [plano de melhorias](docs/roadmap.md) estão implementadas. No menu **Operação**, aceite contratos com dois ou três trechos e bônus de 15%, compre ou alugue aeronaves, acompanhe manutenção por horas observadas, consulte a demanda de seis horas e veja suas conquistas. O histórico mostra avaliações de pouso e conforto quando há telemetria suficiente. Consulte [as regras e os limites](docs/operations.md).
+As [regras completas e a migração](docs/career.md) descrevem o funcionamento. As oito etapas do [plano de melhorias](docs/roadmap.md) estão implementadas. No menu **Operação**, aceite contratos com dois ou três trechos e bônus de 15%, compre aeronaves ou use a aba **Aluguel de aeronaves** para comparar seis modelos do X-Plane (C172, C172 G1000, RV-10, SR22, Baron B58 e Lancair Evolution), com taxa inicial e tarifa por hora próprias de cada modelo. A tarifa contratada fica salva no exemplar. Acompanhe manutenção por horas observadas, consulte a demanda de seis horas e veja suas conquistas. O histórico mostra avaliações de pouso e conforto quando há telemetria suficiente. Consulte [as regras e os limites](docs/operations.md).
 
 ## Programação e atrasos
 

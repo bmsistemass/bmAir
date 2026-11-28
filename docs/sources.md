@@ -112,3 +112,17 @@ Consulta em 27/11/2026. O [manual do Baron B58 distribuído pela Laminar Researc
 Os datarefs `sim/flightmodel/position/local_vy` (float, m/s) e `sim/flightmodel/forces/g_nrml` (float, múltiplos de g) foram confirmados no `Resources/plugins/DataRefs.txt` da instalação local. A direção vertical positiva e a unidade do vetor de velocidade são descritas na [documentação oficial de posição e velocidade](https://developer.x-plane.com/article/movingtheplane/). O aplicativo somente lê esses dados; a descoberta de IDs continua sendo feita pela Web API em cada conexão.
 
 Os limites de pontuação, a ponderação 60%/40%, a cobertura mínima de 50%, os ciclos de demanda e as conquistas são regras próprias do jogo, documentadas em [operations.md](operations.md). A leitura a cada aproximadamente 500 ms é uma aproximação do toque, sem medição exata de impacto. Dados de qualidade ausentes não bloqueiam missões e não recebem nota estimada.
+
+
+## Ampliação do catálogo de aluguel
+
+Em 28/11/2026, os seguintes ACF foram lidos na instalação local de X-Plane 12, sob `Aircraft/Laminar Research/`. Os pesos vêm das propriedades `_m_empty`, `_m_max` e `_m_fuel_max_tot`, convertidas de libras com o fator 0,45359237 e arredondadas para duas casas decimais.
+
+| Modelo e arquivo relativo | Vazio (kg) | Máximo (kg) | Combustível máximo (kg) |
+| --- | ---: | ---: | ---: |
+| `Cessna 172 SP/Cessna_172SP_G1000.acf` | 780,63 | 1.160,29 | 158,76 |
+| `Van's Aircraft RV-10/RV-10.acf` | 771,11 | 1.224,70 | 172,37 |
+| `Cirrus SR22/Cirrus SR22.acf` | 1.043,26 | 1.632,93 | 251,61 |
+| `Lancair Evolution/N844X.acf` | 1.088,62 | 1.950,45 | 524,35 |
+
+Os quatro perfis usam quatro assentos totais para o planejamento do jogo. Carga, combustível planejado, limite de velocidade da validação, preços, custos operacionais, manutenção e níveis são regras de jogo ajustáveis, sem certificação operacional. O catálogo continua limitado à aviação geral atendida pelas missões regionais; não inclui todos os aviões e helicópteros da instalação. Nenhum ACF ou ativo proprietário foi copiado ou alterado. A leitura local confirma os nomes e pesos; a execução das novas opções foi verificada com telemetria sintética, sem prova de voo real no simulador. O plugin 3D conserva a associação exclusiva à variante analógica já suportada do C172.

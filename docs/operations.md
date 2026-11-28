@@ -1,6 +1,6 @@
 # Operação completa: conexões, frota, avaliação, demanda e conquistas
 
-As etapas 4–8 estão implementadas no menu **Operação**, que tem as áreas **Conexões**, **Frota**, **Demanda** e **Conquistas**. A avaliação aparece no resumo do último voo e no histórico. Os recursos usam os bancos separados de Carreira e Demo.
+As etapas 4–8 estão implementadas no menu **Operação**, que tem as áreas **Conexões**, **Aluguel de aeronaves**, **Frota**, **Demanda** e **Conquistas**. A avaliação aparece no resumo do último voo e no histórico. Os recursos usam os bancos separados de Carreira e Demo.
 
 ## Contratos com várias etapas
 
@@ -27,7 +27,15 @@ O C172 inicial passa a integrar a frota como aeronave própria, sem custo de aqu
 | Modelo | Nível | Compra | Taxa inicial de aluguel | Adicional por hora de missão | Intervalo de revisão |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Cessna 172 SP | 1 | R$ 45.000 | R$ 600 | R$ 65/h | 20 h |
+| Cessna 172 SP G1000 | 1 | R$ 55.000 | R$ 700 | R$ 80/h | 20 h |
+| Van’s RV-10 | 2 | R$ 80.000 | R$ 900 | R$ 110/h | 20 h |
+| Cirrus SR22 | 2 | R$ 120.000 | R$ 1.200 | R$ 150/h | 20 h |
 | Beechcraft Baron B58 | 3 | R$ 180.000 | R$ 1.800 | R$ 220/h | 15 h |
+| Lancair Evolution | 4 | R$ 280.000 | R$ 2.500 | R$ 320/h | 15 h |
+
+Em **Operação → Aluguel de aeronaves**, compare os seis modelos, alugue e depois abra **Frota → Usar aeronave**. Cada cartão separa a taxa inicial, o aluguel por hora e o custo operacional do perfil, além de estimar a primeira missão de uma hora. Por exemplo, o C172 custa R$ 600 inicialmente + R$ 65/h de aluguel + R$ 220/h de operação: R$ 885 para a primeira missão de uma hora, sem manutenção ou multas. Os botões indicam impedimentos de nível, saldo, localização ou contrato ativo.
+
+A tarifa por hora fica salva no exemplar ao contratar o aluguel. Alterações futuras no catálogo não mudam essa tarifa; cada missão também mantém a tarifa fixada no aceite. Aluguéis de versões anteriores recebem os termos atuais na primeira atualização, sem nova taxa ou cobrança retroativa. A frota exibe a tarifa contratada, inclusive quando a aeronave está em uso.
 
 Todos os preços são regras fictícias de jogo. A taxa de aluguel não é reembolsável. O adicional por hora é lançado ao concluir ou cancelar uma missão, inclusive reposicionamento, usando apenas o tempo de voo observado dessa missão. Voos livres aumentam as horas e o desgaste, sem gerar cobrança automática de aluguel por missão.
 
@@ -35,16 +43,20 @@ Para comprar ou alugar, defina a base e confirme a localização. A aeronave é 
 
 Após um voo livre, a localização do exemplar selecionado e da carreira é sincronizada depois de 15 segundos parado no aeroporto observado, sem mover os demais exemplares. É necessário estar sem missão, sequência ou passageiros pendentes e cumprir as [condições de telemetria e estacionamento](career.md#localização-após-voo-livre).
 
-Carregue manualmente o modelo correspondente no X-Plane. Novas aeronaves compradas/alugadas exigem identificação do arquivo ACF ao iniciar o voo: `Cessna_172SP.acf` ou `Baron_58.acf`. O exemplar inicial mantém a compatibilidade das carreiras anteriores. O aplicativo não instala, move ou carrega aeronaves no simulador e não redistribui seus recursos.
+Carregue manualmente o modelo correspondente no X-Plane. Novas aeronaves compradas/alugadas exigem identificação do arquivo ACF ao iniciar o voo: `Cessna_172SP.acf`, `Cessna_172SP_G1000.acf`, `RV-10.acf`, `Cirrus SR22.acf`, `Baron_58.acf` ou `N844X.acf`. O exemplar inicial mantém a compatibilidade das carreiras anteriores. O aplicativo não instala, move ou carrega aeronaves no simulador e não redistribui seus recursos.
 
 O Baron usa um perfil inicial de seis assentos totais, 1.828 kg vazio, 2.495 kg de peso máximo e 200 kg de combustível planejado. A capacidade efetiva depende dos pesos configurados; cinco passageiros podem exigir menos combustível planejado. Confira o avião e o balanceamento manualmente. A fonte e os limites do perfil estão em [sources.md](sources.md#frota-e-avaliação-do-voo).
 
-O manifesto oferece até cinco passageiros. Os dois assentos adicionais são identificadores lógicos no jogo. O plugin 3D mantém sua associação exclusiva ao C172 e recebe apenas sua máscara de três assentos; voos do Baron não enviam uma máscara incompatível para o plugin.
+O manifesto oferece até cinco passageiros. Os dois assentos adicionais são identificadores lógicos no jogo. O plugin 3D mantém sua associação exclusiva ao C172 e recebe apenas sua máscara de três assentos; voos dos demais modelos não enviam uma máscara incompatível para o plugin.
 
 A manutenção custa:
 
 - C172: R$ 500 + R$ 120 por hora desde a última revisão.
+- C172 G1000: R$ 550 + R$ 120 por hora desde a última revisão.
+- RV-10: R$ 650 + R$ 120 por hora desde a última revisão.
+- SR22: R$ 800 + R$ 120 por hora desde a última revisão.
 - Baron: R$ 1.000 + R$ 120 por hora desde a última revisão.
+- Lancair: R$ 1.300 + R$ 120 por hora desde a última revisão.
 
 As horas são acumuladas pelo mesmo fluxo de telemetria válida, sem pausa, replay ou intervalos perdidos. A liquidação da missão não conta novamente as horas já registradas pelo contador geral. A revisão zera apenas o intervalo de serviço e conserva as horas totais. Atingir o intervalo impede aceitar o próximo voo ou etapa, mas não interrompe uma missão já aceita. Não altera falhas ou manutenção real do X-Plane.
 

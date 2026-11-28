@@ -364,6 +364,31 @@ test('HTTP: base, bloqueio por localização, reposicionamento e progressão fic
     } finally { app.close(); rmSync(dir, { recursive: true }); }
 });
 
+test('HTTP: novos aluguéis usam preço e nível do servidor e entregam o perfil correto', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bm-rentals-http-')), app = createApp(dir, { pluginTransport: false });
+    try {
+        await request(app, '/api/demo/base', 'POST', { airportCode: 'SNIG' });
+        const locked = await request(app, '/api/demo/fleet', 'POST', { action: 'rent', model: 'sr22', level: 5 });
+        assert.equal(locked.status, 400);
+        assert.match(locked.data.error, /nível 2/);
+        saveCareer(app.stores.demo.db, { ...readCareer(app.stores.demo.db), xp: 100 });
+        const rent = await request(app, '/api/demo/fleet', 'POST', { action: 'rent', model: 'sr22', price: 1, rentalTerms: { feeCents: 1, hourlyCents: 0 } });
+        assert.equal(rent.status, 200);
+        assert.equal(rent.data.balanceCents, 380000);
+        const aircraft = rent.data.operations.fleet.aircraft.find((a: any) => a.model === 'sr22');
+        assert.deepEqual(aircraft.rentalTerms, { feeCents: 120000, hourlyCents: 15000 });
+        const selected = await request(app, '/api/demo/fleet', 'POST', { action: 'select', aircraftId: aircraft.id });
+        assert.equal(selected.status, 200);
+        assert.equal(selected.data.settings.emptyKg, 1043.26);
+        assert.equal((await request(app, '/api/demo/fleet', 'POST', { action: 'select', aircraftId: 'starter-c172' })).status, 200);
+        assert.equal((await request(app, '/api/demo/fleet', 'POST', { action: 'return', aircraftId: aircraft.id })).status, 200);
+        const returned = (await request(app, '/api/demo/fleet', 'POST', { action: 'return', aircraftId: aircraft.id })).data;
+        assert.equal(returned.balanceCents, 380000);
+        assert.equal(returned.operations.fleet.aircraft.length, 1);
+        assert.equal(app.state('career').balanceCents, 500000);
+    } finally { app.close(); rmSync(dir, { recursive: true }); }
+});
+
 test('HTTP: operação completa valida frota e sequências, preserva isolamento e expõe demanda/conquistas', async () => {
     const dir=mkdtempSync(join(tmpdir(),'bm-operations-http-')),app=createApp(dir,{pluginTransport:false});
     try {

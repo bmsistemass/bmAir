@@ -1,4 +1,6 @@
 import { distance, type Telemetry, type Mission } from '../shared/model.js';
+import { aircraftCatalog } from '../shared/operations.js';
+const demoAircraftPath = (m: Mission | null) => `Aircraft/Laminar Research${aircraftCatalog[m?.fleet?.model ?? 'c172'].pathSuffix}`;
 export type Scenario = 'normal' | 'wrong-destination' | 'pause' | 'disconnect' | 'stale' | 'jump' | 'hard-landing';
 export const scenarios: Scenario[] = ['normal', 'wrong-destination', 'pause', 'disconnect', 'stale', 'jump', 'hard-landing'];
 export interface Frame {
@@ -8,7 +10,7 @@ export interface Frame {
 // Relógio virtual determinístico: 1 s por amostra, a ~55 m/s. Reutilizado por testes, CLI e interface.
 export function* flight(m: Mission, scenario: Scenario = 'normal', start = Date.now()): Generator<Frame> {
     let at = start;
-    const emit = (lat: number, lon: number, onGround: boolean, speedMps: number, patch: Partial<Telemetry> = {}, connected = true): Frame => { const t = { aircraftPath: m.fleet?.model === 'baron58' ? 'Aircraft/Laminar Research/Beechcraft Baron 58/Baron_58.acf' : 'Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP.acf', verticalSpeedMps: onGround ? 0 : scenario === 'hard-landing' ? -5 : -1, normalG: scenario === 'hard-landing' ? 1.6 : 1, at, lat, lon, onGround, speedMps, paused: false, fuelKg: 100, replay: false, ...patch }; at += 1000; return { t, connected }; };
+    const emit = (lat: number, lon: number, onGround: boolean, speedMps: number, patch: Partial<Telemetry> = {}, connected = true): Frame => { const t = { aircraftPath: demoAircraftPath(m), verticalSpeedMps: onGround ? 0 : scenario === 'hard-landing' ? -5 : -1, normalG: scenario === 'hard-landing' ? 1.6 : 1, at, lat, lon, onGround, speedMps, paused: false, fuelKg: 100, replay: false, ...patch }; at += 1000; return { t, connected }; };
     yield emit(m.origin.lat, m.origin.lon, true, 0);
     for (let i = 0; i < 4; i++)
         yield emit(m.origin.lat, m.origin.lon, true, 8);
@@ -43,4 +45,4 @@ export function* flight(m: Mission, scenario: Scenario = 'normal', start = Date.
     for (let i = 0; i < 20; i++)
         yield emit(dest.lat, dest.lon, true, i < 3 ? 6 : 0);
 }
-export function initialDemo(m: Mission | null, at = Date.now()): Telemetry { return { aircraftPath: m?.fleet?.model === 'baron58' ? 'Aircraft/Laminar Research/Beechcraft Baron 58/Baron_58.acf' : 'Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP.acf', verticalSpeedMps: 0, normalG: 1, at, lat: m?.origin.lat ?? -3.775833333, lon: m?.origin.lon ?? -38.532222222, speedMps: 0, onGround: true, paused: false, fuelKg: 100, replay: false }; }
+export function initialDemo(m: Mission | null, at = Date.now()): Telemetry { return { aircraftPath: demoAircraftPath(m), verticalSpeedMps: 0, normalG: 1, at, lat: m?.origin.lat ?? -3.775833333, lon: m?.origin.lon ?? -38.532222222, speedMps: 0, onGround: true, paused: false, fuelKg: 100, replay: false }; }

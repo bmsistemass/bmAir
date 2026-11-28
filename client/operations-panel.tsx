@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { aircraftCatalog, maintenanceDue, maintenancePrice } from '../shared/operations.js';
+import { aircraftCatalog, maintenanceDue, maintenancePrice, rentalHourlyPrice } from '../shared/operations.js';
 import { money, type Mission, type State } from '../shared/model.js';
 import { PlannedTimes,Timetable } from './mission-times.js';
 
 type Props = { state: State; busy: boolean; act: (action: string, data?: unknown) => Promise<boolean>; goToFlight: () => void };
+const fleetParked = (state: State) => !state.connection.connected || (state.telemetry?.onGround === true && state.telemetry.speedMps != null && state.telemetry.speedMps * 1.943844492 < 2);
 const occupied = (state: State) => state.boarding.manifest?.status === 'boarded' || state.boarding.manifest?.status === 'removal_pending';
 export function OperationsPanel(props: Props) {
-    const [tab, setTab] = useState<'journeys'|'fleet'|'demand'|'achievements'>('journeys');
+    const [tab, setTab] = useState<'journeys'|'rentals'|'fleet'|'demand'|'achievements'>('journeys');
     if (!props.state.operations) return <section className="card"><p>Reinicie o BM Air atualizado para ativar a operação completa.</p></section>;
-    return <><div className="operations-tabs" aria-label="Áreas da operação">{([['journeys','Conexões'],['fleet','Frota'],['demand','Demanda'],['achievements','Conquistas']] as const).map(([id,label]) => <button key={id} className={tab===id?'secondary selected':'secondary'} onClick={()=>setTab(id)} aria-pressed={tab===id}>{label}</button>)}</div>
-        {tab==='journeys'&&<JourneysPanel {...props}/>}{tab==='fleet'&&<FleetPanel {...props}/>}{tab==='demand'&&<DemandPanel state={props.state}/>}{tab==='achievements'&&<AchievementsPanel state={props.state}/>}</>;
+    return <><div className="operations-tabs" aria-label="Áreas da operação">{([['journeys','Conexões'],['rentals','Aluguel de aeronaves'],['fleet','Frota'],['demand','Demanda'],['achievements','Conquistas']] as const).map(([id,label]) => <button key={id} className={tab===id?'secondary selected':'secondary'} onClick={()=>setTab(id)} aria-pressed={tab===id}>{label}</button>)}</div>
+        {tab==='journeys'&&<JourneysPanel {...props}/>}{tab==='rentals'&&<div className="career-content"><AircraftMarket {...props} rentalOnly/><button className="secondary" onClick={()=>setTab('fleet')}>Selecionar ou devolver aeronave na frota</button></div>}{tab==='fleet'&&<FleetPanel {...props}/>}{tab==='demand'&&<DemandPanel state={props.state}/>}{tab==='achievements'&&<AchievementsPanel state={props.state}/>}</>;
 }
 export function JourneysPanel({ state, busy, act, goToFlight }: Props) {
     const active = state.operations.journeys.find(j=>j.status==='active');
@@ -26,13 +27,40 @@ export function JourneysPanel({ state, busy, act, goToFlight }: Props) {
 }
 export function FleetPanel({ state, busy, act }: Props) {
     const fleet=state.operations.fleet, selected=fleet.aircraft.find(a=>a.id===fleet.activeId)!, journey=state.operations.journeys.some(j=>j.status==='active');
-    const blocked=busy||!!state.active||occupied(state), parked=state.telemetry?.onGround!==false;
-    const acquireBlocked=blocked||journey||!state.career.baseAirportCode||!state.career.locationAirportCode||!parked;
+    const blocked=busy||!!state.active||occupied(state), parked=fleetParked(state);
     return <div className="career-content"><section className="card"><h2>Sua frota</h2><p>Seu C172 inicial permanece próprio. Compra, aluguel e manutenção usam o saldo virtual; não instalam aeronaves nem mudam o simulador.</p><p className="muted">Para novas aeronaves, carregue o modelo correspondente no X-Plane. O manifesto suporta até cinco passageiros; o plugin 3D permanece exclusivo do C172.</p>{(blocked||journey)&&<p className="warning">A frota está reservada durante o contrato. Manutenção pode ser feita entre etapas, após desembarcar.</p>}{!state.career.baseAirportCode&&<p className="warning">Defina a base na aba Carreira antes de comprar ou alugar.</p>}</section>
-        <div className="contract-grid">{fleet.aircraft.map((aircraft,i)=>{const spec=aircraftCatalog[aircraft.model], current=aircraft.id===fleet.activeId, due=maintenanceDue(aircraft);return <section className="card" key={aircraft.id}><div className="section-head"><span className="badge">{current?'EM USO':aircraft.ownership==='owned'?'PRÓPRIA':'ALUGADA'}</span><small>Aeronave {i+1}</small></div><h3>{spec.name}</h3><p>{aircraft.profile.seats} assentos totais · {aircraft.locationAirportCode??'Localização a confirmar'}</p><p>{(aircraft.totalSeconds/3600).toFixed(1)} h observadas · {(aircraft.serviceSeconds/3600).toFixed(1)}/{spec.serviceHours} h desde a revisão</p><progress aria-label="Intervalo de manutenção utilizado" value={Math.min(aircraft.serviceSeconds,spec.serviceHours*3600)} max={spec.serviceHours*3600}/><p className={due?'warning':'muted'}>{due?'Revisão necessária antes de aceitar outro voo.':'Manutenção em dia.'}</p>{aircraft.ownership==='rented'&&<p>Aluguel adicional: {money(spec.rentalHourlyCents)}/h de missão.</p>}<div className="button-row">{!current&&<button className="secondary" disabled={blocked||journey||!parked} onClick={()=>void act('fleet',{action:'select',aircraftId:aircraft.id})}>Usar aeronave</button>}{aircraft.ownership==='rented'&&!current&&<button className="text-btn" disabled={blocked||journey||!parked} onClick={()=>void act('fleet',{action:'return',aircraftId:aircraft.id})}>Devolver aluguel</button>}{current&&<button className="secondary" disabled={blocked||!parked||aircraft.serviceSeconds<=0||state.balanceCents<maintenancePrice(aircraft)} onClick={()=>void act('fleet',{action:'service'})}>Revisar · {money(maintenancePrice(aircraft))}</button>}</div></section>})}</div>
-        <section className="card"><h2>Comprar ou alugar</h2><div className="category-list">{Object.entries(aircraftCatalog).map(([id,spec])=><div className="category" key={id}><h3>{spec.name}</h3><p>Nível {spec.level} · {spec.profile.seats} assentos · Perfil de planejamento do jogo</p><p>Compra: {money(spec.purchaseCents)}</p><p>Aluguel: taxa de {money(spec.rentalFeeCents)} + {money(spec.rentalHourlyCents)}/h de missão.</p><div className="button-row"><button className="secondary" disabled={acquireBlocked||state.career.level<spec.level||state.balanceCents<spec.purchaseCents} onClick={()=>void act('fleet',{action:'buy',model:id})}>Comprar</button><button className="secondary" disabled={acquireBlocked||state.career.level<spec.level||state.balanceCents<spec.rentalFeeCents} onClick={()=>void act('fleet',{action:'rent',model:id})}>Alugar</button></div></div>)}</div><p className="muted">A nova aeronave é entregue no aeroporto atual. Selecione-a na frota após adquirir. A taxa de aluguel não é reembolsável; os custos por hora são lançados ao concluir ou cancelar cada missão.</p></section>
+        <div className="contract-grid">{fleet.aircraft.map((aircraft,i)=>{const spec=aircraftCatalog[aircraft.model], current=aircraft.id===fleet.activeId, due=maintenanceDue(aircraft);return <section className="card" key={aircraft.id}><div className="section-head"><span className="badge">{current?'EM USO':aircraft.ownership==='owned'?'PRÓPRIA':'ALUGADA'}</span><small>Aeronave {i+1} · {aircraft.ownership==='rented'?'Alugada':'Própria'}</small></div><h3>{spec.name}</h3><p>{aircraft.profile.seats} assentos totais · {aircraft.locationAirportCode??'Localização a confirmar'}</p><p>{(aircraft.totalSeconds/3600).toFixed(1)} h observadas · {(aircraft.serviceSeconds/3600).toFixed(1)}/{spec.serviceHours} h desde a revisão</p><progress aria-label="Intervalo de manutenção utilizado" value={Math.min(aircraft.serviceSeconds,spec.serviceHours*3600)} max={spec.serviceHours*3600}/><p className={due?'warning':'muted'}>{due?'Revisão necessária antes de aceitar outro voo.':'Manutenção em dia.'}</p>{aircraft.ownership==='rented'&&<p>Aluguel adicional: {money(rentalHourlyPrice(aircraft))}/h de missão. Tarifa contratada.</p>}<div className="button-row">{!current&&<button className="secondary" disabled={blocked||journey||!parked||aircraft.locationAirportCode!==state.career.locationAirportCode} onClick={()=>void act('fleet',{action:'select',aircraftId:aircraft.id})}>Usar aeronave</button>}{aircraft.ownership==='rented'&&!current&&<button className="text-btn" disabled={blocked||journey||!parked||aircraft.locationAirportCode!==state.career.locationAirportCode} onClick={()=>void act('fleet',{action:'return',aircraftId:aircraft.id})}>Devolver aluguel</button>}{current&&<button className="secondary" disabled={blocked||!parked||aircraft.serviceSeconds<=0||state.balanceCents<maintenancePrice(aircraft)} onClick={()=>void act('fleet',{action:'service'})}>Revisar · {money(maintenancePrice(aircraft))}</button>}</div></section>})}</div>
+        <AircraftMarket state={state} busy={busy} act={act}/>
         <section className="card"><h3>Perfil ativo: {aircraftCatalog[selected.model].name}</h3><p>Prepare peso e combustível manualmente no simulador. Os custos são escolhas fictícias de jogo; confira o perfil da aeronave em Configurações.</p></section>
     </div>;
+}
+export function AircraftMarket({ state, busy, act, rentalOnly = false }: Pick<Props, 'state'|'busy'|'act'> & { rentalOnly?: boolean }) {
+    const journey = state.operations.journeys.some(j=>j.status==='active');
+    const restriction = state.active || occupied(state) ? 'Conclua a missão e o desembarque antes de alugar.'
+        : journey ? 'Conclua ou cancele a sequência antes de alugar.'
+        : !state.career.baseAirportCode ? 'Defina sua base na aba Carreira para liberar o aluguel.'
+        : !state.career.locationAirportCode ? 'Confirme a localização da operação antes de alugar.'
+        : !fleetParked(state) ? 'Pare a aeronave no solo para gerenciar os aluguéis.' : null;
+    return <section className="card aircraft-market"><div className="section-head"><h2>{rentalOnly?'Aluguel de aeronaves':'Comprar ou alugar'}</h2><span className="badge">SALDO {money(state.balanceCents)}</span></div>
+        <p>Escolha entre seis aeronaves do X-Plane. Cada modelo tem sua taxa inicial e seu valor por hora de missão, em moeda virtual.</p>
+        {restriction&&<p className="warning" role="status">{restriction}</p>}
+        <div className="category-list">{Object.entries(aircraftCatalog).map(([id,spec])=>{
+            const locked=state.career.level<spec.level, insufficient=state.balanceCents<spec.rentalFeeCents;
+            const hourlyCents=spec.rentalHourlyCents+spec.profile.hourlyCost*100;
+            return <article className="category unlocked" key={id}><div className="section-head"><h3>{spec.name}</h3><span className="badge">NÍVEL {spec.level}</span></div>
+                <p>{spec.profile.seats-1} passageiros + piloto · Carga até {spec.profile.maxCargoKg} kg, sujeita ao peso e combustível.</p>
+                <dl className="rental-prices"><div><dt>Taxa inicial</dt><dd>{money(spec.rentalFeeCents)}</dd></div><div><dt>Aluguel por hora</dt><dd>{money(spec.rentalHourlyCents)}/h</dd></div></dl>
+                <p>Operação: {money(spec.profile.hourlyCost*100)}/h. Total por hora: <strong>{money(hourlyCents)}/h</strong>.</p>
+                <p className="muted">Primeira missão de 1 h: {money(spec.rentalFeeCents+hourlyCents)}, incluindo a taxa inicial. Estimativa sem manutenção ou multas.</p>
+                {!rentalOnly&&<p>Compra: {money(spec.purchaseCents)}</p>}
+                <div className="button-row"><button className="primary" aria-label={`Alugar ${spec.name} por ${money(spec.rentalFeeCents)} de taxa inicial`} disabled={busy||!!restriction||locked||insufficient} onClick={()=>void act('fleet',{action:'rent',model:id})}>Alugar · {money(spec.rentalFeeCents)}</button>
+                    {!rentalOnly&&<button className="secondary" disabled={busy||!!restriction||locked||state.balanceCents<spec.purchaseCents} onClick={()=>void act('fleet',{action:'buy',model:id})}>Comprar</button>}</div>
+                {locked?<p className="warning">Disponível a partir do nível {spec.level}.</p>:insufficient&&<p className="warning">Faltam {money(spec.rentalFeeCents-state.balanceCents)} para a taxa inicial.</p>}
+            </article>;
+        })}</div>
+        <p className="muted">A taxa inicial é debitada ao alugar e não é reembolsável. O valor por hora fica fixado neste aluguel e é cobrado proporcionalmente ao tempo de voo observado ao concluir ou cancelar cada missão, inclusive reposicionamentos.</p>
+        <p>Entrega em {state.career.locationAirportCode??'aeroporto a confirmar'}. Após alugar, use “Usar aeronave” na aba Frota e carregue o modelo correspondente no X-Plane. Para devolver, selecione outra aeronave no mesmo aeroporto. O plugin de passageiros 3D funciona apenas no C172 analógico compatível.</p>
+    </section>;
 }
 export function DemandPanel({state}:{state:State}) {
     const demand=state.operations.demand;

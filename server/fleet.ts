@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Mission, Settings } from '../shared/model.js';
-import { aircraftCatalog, maintenanceDue, maintenancePrice, profileKeys, type AircraftModel, type FleetAircraft, type FleetAssignment } from '../shared/operations.js';
+import { aircraftCatalog, maintenanceDue, maintenancePrice, profileKeys, rentalHourlyPrice, type AircraftModel, type FleetAircraft, type FleetAssignment } from '../shared/operations.js';
+import { careerView } from '../shared/career.js';
 import { readCareer, saveCareer } from './career.js';
 
 export function fleetAircraft(db: DatabaseSync): FleetAircraft[] {
@@ -16,6 +17,14 @@ export function initializeFleet(db: DatabaseSync) {
     db.exec(`CREATE TABLE IF NOT EXISTS fleet_aircraft(id TEXT PRIMARY KEY,body TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS fleet_state(id INTEGER PRIMARY KEY CHECK(id=1),activeId TEXT NOT NULL REFERENCES fleet_aircraft(id));
         CREATE TABLE IF NOT EXISTS fleet_usage(missionId TEXT PRIMARY KEY REFERENCES missions(id),seconds REAL NOT NULL);`);
+    // Fixar também a tarifa dos aluguéis anteriores à introdução dos termos persistidos.
+    for (const aircraft of fleetAircraft(db)) {
+        if (aircraft.ownership === 'rented' && !aircraft.rentalTerms) {
+            const spec = aircraftCatalog[aircraft.model];
+            aircraft.rentalTerms = { feeCents: spec.rentalFeeCents, hourlyCents: spec.rentalHourlyCents };
+            saveAircraft(db, aircraft);
+        }
+    }
     if (db.prepare('SELECT id FROM fleet_state WHERE id=1').get()) return;
     const settings = JSON.parse(db.prepare('SELECT body FROM config WHERE id=1').get()!.body as string) as Settings;
     const aircraft: FleetAircraft = { id: 'starter-c172', model: 'c172', ownership: 'owned', profile: Object.fromEntries(profileKeys.map(key => [key, settings[key]])) as FleetAircraft['profile'],
@@ -39,10 +48,10 @@ export function acquireAircraft(db: DatabaseSync, model: AircraftModel, ownershi
     const profile = readCareer(db);
     if (!profile.baseAirportCode || !profile.locationAirportCode) throw Error('Defina a base e confirme a localização antes de adquirir uma aeronave.');
     // Nível calculado a partir do perfil persistido, não de dados enviados pelo cliente.
-    const xpRequired = model === 'baron58' ? 300 : 0;
-    if (profile.xp < xpRequired) throw Error(`Este modelo exige nível ${spec.level}.`);
+    if (careerView(profile).level < spec.level) throw Error(`Este modelo exige nível ${spec.level}.`);
     debit(db, ownership === 'owned' ? spec.purchaseCents : spec.rentalFeeCents, ownership === 'owned' ? 'aircraft_purchase' : 'rental_fee', `${ownership === 'owned' ? 'Compra' : 'Taxa de aluguel'} · ${spec.name}`);
     const aircraft: FleetAircraft = { id: `AC-${randomUUID()}`, model, ownership, profile: { ...spec.profile }, locationAirportCode: profile.locationAirportCode, totalSeconds: 0, serviceSeconds: 0, acquiredAt: Date.now() };
+    if (ownership === 'rented') aircraft.rentalTerms = { feeCents: spec.rentalFeeCents, hourlyCents: spec.rentalHourlyCents };
     db.prepare('INSERT INTO fleet_aircraft VALUES(?,?)').run(aircraft.id, JSON.stringify(aircraft));
     return aircraft;
 }
@@ -75,7 +84,7 @@ export function serviceAircraft(db: DatabaseSync) {
 export function fleetAssignment(db: DatabaseSync): FleetAssignment {
     const aircraft = selectedAircraft(db);
     if (maintenanceDue(aircraft)) throw Error('A aeronave precisa de manutenção antes do próximo voo.');
-    return { aircraftId: aircraft.id, model: aircraft.model, rentalHourlyCents: aircraft.ownership === 'rented' ? aircraftCatalog[aircraft.model].rentalHourlyCents : 0,
+    return { aircraftId: aircraft.id, model: aircraft.model, rentalHourlyCents: rentalHourlyPrice(aircraft),
         usageAtAccept: aircraft.totalSeconds, requireIdentity: aircraft.id !== 'starter-c172' };
 }
 export function recordFleetUsage(db: DatabaseSync, mission: Mission) {
