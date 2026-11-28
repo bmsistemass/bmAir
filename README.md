@@ -62,13 +62,15 @@ O endereço `localhost` no tablet aponta para o próprio tablet. Todas as requis
 
 A aba **Carreira** reúne XP, cinco níveis de piloto, reputação e categorias liberadas. Missões antigas também contam para a progressão, sem refazer pagamentos. Defina uma base para ativar a continuidade da localização da aeronave: após cada chegada, aceite ofertas naquele aeroporto ou faça um voo de reposicionamento, sem receita e com custo operacional.
 
+Após um voo livre, o aeroporto da carreira e da aeronave selecionada também acompanha o simulador: permaneça 15 segundos parado, abaixo de dois nós, em um aeroporto da malha, conectado e sem pausa/replay. A sincronização exige base definida, nenhuma missão ou sequência ativa e passageiros desembarcados; também funciona ao reconectar já estacionado. Voos livres somam horas e desgaste, sem gerar pagamentos ou XP. Veja as [condições completas](docs/career.md#localização-após-voo-livre).
+
 Além de táxi aéreo e carga leve, há abastecimento regional, travessias panorâmicas curtas, encomendas expressas com bônus por prazo de voo observado e transporte executivo. Categorias avançadas exigem nível e reputação. Contratos aceitos mantêm as condições fixadas no aceite; uma encomenda expressa atrasada conserva a tarifa base e perde o bônus.
 
 As [regras completas e a migração](docs/career.md) descrevem o funcionamento. As oito etapas do [plano de melhorias](docs/roadmap.md) estão implementadas. No menu **Operação**, aceite contratos com dois ou três trechos e bônus de 15%, compre ou alugue aeronaves, acompanhe manutenção por horas observadas, consulte a demanda de seis horas e veja suas conquistas. O histórico mostra avaliações de pouso e conforto quando há telemetria suficiente. Consulte [as regras e os limites](docs/operations.md).
 
 ## Programação e atrasos
 
-Os contratos mostram saída e chegada previstas. Meu voo e Histórico comparam esses horários com os registros reais. O embarque pode ocorrer antecipadamente. Os horários são fixados no aceite e os contratos novos têm **30 minutos de tolerância**, além da espera aeroportuária registrada e observada no solo.
+Os contratos mostram saída e chegada previstas na **hora local do X-Plane**. Meu voo e Histórico comparam esses horários com os registros de saída e chegada do jogo. O embarque pode ocorrer antecipadamente. Os horários são fixados no aceite e os contratos novos têm **30 minutos de tolerância no jogo**, além da espera aeroportuária registrada e observada no solo. Conecte o simulador e aguarde a leitura do relógio antes de aceitar novos contratos.
 
 Atrasos que ultrapassam essa margem geram multa de 5% da tarifa base e perda de 10 XP acumulados por bloco iniciado de cinco minutos, até 50% e 100 XP. A missão penalizada não concede XP de conclusão. As perdas são transacionais e únicas; contratos antigos não recebem penalidades retroativas. Consulte [o guia de horários e espera aeroportuária](docs/schedules.md), incluindo os limites ajustados por aeroporto e as regras de sequências.
 
@@ -76,7 +78,23 @@ Atrasos que ultrapassam essa margem geram multa de 5% da tarifa base e perda de 
 
 A malha inclui Fortaleza (SBFZ), Iguatu (SNIG), Juazeiro do Norte (SBJU), Aracati (SBAC), Cruz/Jericoacoara (SBJE), Crateús (SNWS) e Camocim (SNWC). O gerador combina origens e destinos diferentes em trechos de 35 a 450 km, alternando passageiros e carga leve. Prioriza a distribuição entre origens e conexões menos usadas, com variação de distâncias e quantidades. A quantidade de passageiros e carga de cada nova oferta respeita os assentos, o combustível planejado e os limites de peso configurados no momento da geração. A demanda do destino influencia novas conexões e tarifas; valores e condições ficam fixados ao aceitar.
 
-Ao iniciar, concluir ou cancelar uma missão, o backend completa a lista para até **12 contratos disponíveis**. Novos contratos recebem novos IDs; os anteriores continuam no histórico com seus pagamentos e despesas. A reposição ocorre separadamente em Carreira e Demo, sem alterar saldo, horas observadas ou uma missão ativa. Se o perfil não comportar nenhum passageiro nem 1 kg de carga, ajuste os pesos em Configurações para permitir a geração. Ofertas já existentes continuam sujeitas à validação de capacidade no aceite.
+O backend mantém até **12 contratos disponíveis**, gerando novas missões automaticamente após aceite, expiração, conclusão ou cancelamento. Novos contratos recebem novos IDs; voos já aceitos conservam seus registros, pagamentos e despesas. A reposição ocorre separadamente em Carreira e Demo, sem alterar saldo, horas observadas ou uma missão ativa. Se o perfil não comportar nenhum passageiro nem 1 kg de carga, ajuste os pesos em Configurações para permitir a geração. Ofertas já existentes continuam sujeitas à validação de capacidade no aceite.
+
+### Expiração e renovação automática
+
+Cada oferta avulsa tem um prazo de aceite persistido e uma programação fixa desde a publicação. Ela expira ao atingir esse prazo ou a saída prevista, o que ocorrer primeiro. Atualizar a página ou reiniciar o BM Air não estende a validade. Os cartões mostram **Aceitar até** e os minutos restantes.
+
+| Categoria | Prazo máximo para aceitar |
+| --- | --- |
+| Encomenda expressa | 45 minutos |
+| Transporte executivo | 60 minutos |
+| Táxi aéreo | 90 minutos |
+| Carga leve / voo panorâmico | 120 minutos |
+| Abastecimento regional | 180 minutos |
+
+Os prazos da carreira seguem a **hora do X-Plane**; Demo usa seu relógio virtual. Com o backend aberto, uma verificação a cada cinco segundos renova o quadro mesmo sem navegador conectado. O aceite também verifica o vencimento, impedindo usar uma oferta antiga na tela. Sem relógio válido, com desconexão ou durante replay, a renovação da carreira aguarda. A pausa não consome validade enquanto o relógio do jogo fica parado. Ao reconectar, o quadro é reconciliado com a hora atual do simulador, sem gerar lotes intermediários das horas perdidas.
+
+Em **Contratos → Renovar ofertas**, é possível substituir imediatamente todas as ofertas ainda disponíveis. As encerradas ficam no resumo **Ofertas encerradas**, com o motivo, fora do histórico dos seus voos. Expirar ou substituir uma oferta não gera multa, custo ou perda de XP. Uma missão já aceita, uma sequência reservada ou passageiros embarcados não são expirados por essa renovação; continuam sujeitos às condições contratadas. A expiração e a geração do lote são gravadas juntas: se a geração falhar, as ofertas anteriores são preservadas e o backend tenta novamente.
 
 Na tela **Contratos**, filtre por origem e por transporte. O mapa do painel mostra os sete aeroportos e o trecho selecionado. A existência desses aeroportos no cenário instalado precisa ser conferida no X-Plane; os novos pontos usam coordenadas oficiais e não foram verificados visualmente no simulador. Fontes em [aeroportos](docs/sources.md#aeroportos).
 
@@ -156,7 +174,9 @@ O painel mostra **Tempo de voo observado**, acumulado automaticamente enquanto o
 
 Na tela **Meu voo**, **Tempo de voo da missão** depende de validar o início no solo da origem. Aceitar o contrato não inicia esse cronômetro. A tela explica essa condição quando a missão ainda não começou. Esse tempo é usado nas regras de chegada e no custo operacional. O contador geral do painel não inicia missões nem gera pagamentos ou despesas.
 
-**Hora de saída** é registrada ao usar **Validar origem e iniciar**, com telemetria válida no solo da origem. **Hora de chegada** é registrada automaticamente na amostra que confirma os 15 segundos de estacionamento no destino e conclui a missão. Os horários aparecem em **Meu voo** (inclusive no resumo da última missão) e no **Histórico**, com data e segundos no fuso local do navegador. Na carreira, usam o relógio de observação do backend; na demonstração, usam o relógio virtual da reprodução. Ficam salvos após reinício e a retomada preserva a saída original. Cancelamentos não registram chegada; missões antigas sem esses dados mostram **Não registrado**, sem estimar horários passados.
+**Hora de saída** é registrada ao usar **Validar origem e iniciar**, com telemetria válida no solo da origem. **Hora de chegada** é registrada automaticamente na amostra que confirma os 15 segundos de estacionamento no destino e conclui a missão. Em novos contratos da carreira, saída, chegada, programação e atrasos usam a **hora local do X-Plane**, lida de `sim/time/local_time_sec` e `sim/time/local_date_days`. A interface mostra dia/mês e segundos, com indicação **X-Plane**, sem converter para o fuso do computador ou tablet. Como esses dados não fornecem ano, o aplicativo não exibe um ano inventado. Na demonstração, os horários usam o relógio virtual da reprodução. Ficam salvos após reinício e a retomada preserva a saída original. Cancelamentos não registram chegada. Histórico e contratos já aceitos conservam seus horários e regras anteriores, identificados como registros anteriores; missões antigas sem horários mostram **Não registrado**.
+
+O relógio real do backend continua verificando a idade da telemetria e os períodos observados de voo, decolagem e estacionamento. Pausar o simulador não faz a programação avançar pela hora do computador. Sem leitura válida da hora do jogo, o aplicativo aguarda para programar novos contratos e registrar saída ou chegada dos voos que usam esse relógio.
 
 A atualização cria automaticamente a tabela do contador geral. Em bancos anteriores, preserva uma única vez o tempo de missões que o painel já exibia. O intervalo em que o backend ficou parado não é somado após reinício.
 

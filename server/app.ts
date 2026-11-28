@@ -9,7 +9,8 @@ import { FlightClock } from './flight-clock.js';
 import { XPlane, emptyConnection } from './xplane.js';
 import { settingsSchema } from './config.js';
 import { flight, initialDemo, scenarios, type Scenario, type Frame } from './demo.js';
-import type { Mode, State, Telemetry } from '../shared/model.js';
+import type { Mode, State, Telemetry, ScheduleClock } from '../shared/model.js';
+import { missionTime } from '../shared/sim-time.js';
 import type { AirportDelayReason } from '../shared/schedule.js';
 export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch; pluginTransport?: boolean } = {}) {
     mkdirSync(dataDir, { recursive: true });
@@ -86,13 +87,40 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
         if (xplane.connection.connected && xplane.connection.lastUpdate !== null && Date.now() - xplane.connection.lastUpdate > (stores.career.active()?.rules?.staleMs ?? stores.career.settings().staleMs))
             suspend('career', 'stale');
     }, 500);
+    const scheduleClock = (mode: Mode, now: number): ScheduleClock => {
+        if (mode === 'demo') return { at: now, basis: 'demo' };
+        const t = xplane.telemetry;
+        const fresh = xplane.connection.connected && t && now >= t.at && now - t.at <= stores.career.settings().staleMs;
+        return { basis: 'simulator', at: fresh && Number.isFinite(t.simulatorAt) ? t.simulatorAt! : null };
+    };
+    const marketErrors: Record<Mode, string | null> = { career: null, demo: null };
+    const marketClock = (mode: Mode, now: number): ScheduleClock => {
+        const clock = scheduleClock(mode, now), telemetry = mode==='career'?xplane.telemetry:dt;
+        return telemetry?.replay === true ? { ...clock, at: null } : clock;
+    };
+    const refreshMarket = (mode: Mode, now: number, renew = false) => {
+        try {
+            const result = stores[mode].refreshContracts(marketClock(mode, now), now, renew);
+            marketErrors[mode] = null;
+            return result;
+        } catch (error) {
+            marketErrors[mode] = error instanceof Error ? error.message : String(error);
+            if (renew) throw error;
+        }
+    };
+    const marketTimer = setInterval(() => {
+        refreshMarket('career', Date.now());
+        refreshMarket('demo', Math.max(virtualNow, Date.now()));
+    }, 5000);
     const state = (mode: Mode): State => {
         const store = stores[mode], connection = mode === 'career' ? xplane.connection : dc;
         const telemetry = mode === 'career' ? xplane.telemetry : dt;
         const now = mode === 'career' ? Date.now() : Math.max(virtualNow,Date.now());
-        const missions = store.missions().map(m => m.status === 'available' ? quote(m, store.settings(), now) : m);
+        const clock = scheduleClock(mode, now);
+        refreshMarket(mode, now);
+        const missions = store.missions().map(m => m.status === 'available' ? quote(m, store.settings(), now, clock) : m);
         const passengers3d = mode === 'career' ? plugin.view(telemetry) : { status: 'disabled' as const, enabled: false, limit: 1 as const, message: 'Demo não envia comandos ao plugin do simulador real.', aircraftPath: null, lastSeen: null, renderedSeats: [], revision: null };
-        return { mode, now, operations: store.operations(now), career: store.career(), resumeReviewRecoverable: engines[mode].canRecoverResumeReview(), boarding: boarding[mode].view(telemetry, connection.connected, now), passengers3d, flightTime: clocks[mode].snapshot(connection.connected, mode === 'career' ? Date.now() : virtualNow), settings: store.settings(), connection: { ...connection, stale: connection.lastUpdate === null || Date.now() - connection.lastUpdate > (store.active()?.rules?.staleMs ?? store.settings().staleMs) || (mode === 'demo' && dt !== null && virtualNow - dt.at > store.settings().staleMs) }, telemetry: mode === 'career' ? xplane.telemetry : dt, missions, active: missions.find(m => m.status === 'accepted' || m.status === 'in_progress') ?? null, ledger: store.ledger(), balanceCents: store.balance(), demoRunning: !!iterator };
+        return { mode, now, contractMarket: { error: marketErrors[mode] }, simulatorNow: clock.basis === 'simulator' ? clock.at : null, operations: store.operations(now, clock), career: store.career(), resumeReviewRecoverable: engines[mode].canRecoverResumeReview(), boarding: boarding[mode].view(telemetry, connection.connected, now), passengers3d, flightTime: clocks[mode].snapshot(connection.connected, mode === 'career' ? Date.now() : virtualNow), settings: store.settings(), connection: { ...connection, stale: connection.lastUpdate === null || Date.now() - connection.lastUpdate > (store.active()?.rules?.staleMs ?? store.settings().staleMs) || (mode === 'demo' && dt !== null && virtualNow - dt.at > store.settings().staleMs) }, telemetry: mode === 'career' ? xplane.telemetry : dt, missions, active: missions.find(m => m.status === 'accepted' || m.status === 'in_progress') ?? null, ledger: store.ledger(), balanceCents: store.balance(), demoRunning: !!iterator };
     };
     const send = (res: ServerResponse, status: number, body: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
     const body = async (req: IncomingMessage) => { let raw = ''; for await (const chunk of req) {
@@ -129,7 +157,10 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
                     return;
                 }
                 const input = await body(req);
-                if (action === 'settings') {
+                if (action === 'contracts-refresh') {
+                    refreshMarket(mode,mode==='career'?Date.now():Math.max(virtualNow,Date.now()),true);
+                }
+                else if (action === 'settings') {
                     const s = settingsSchema.parse(input);
                     store.configure(s);
                     if (mode === 'career')
@@ -147,7 +178,8 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
                     if (mode === 'demo' && iterator) throw Error('Aguarde o fim da reprodução antes de alterar a sequência.');
                     if (action === 'journey-start') {
                         if (typeof input.id !== 'string') throw Error('Informe a sequência escolhida.');
-                        store.startJourney(input.id,mode==='career'?Date.now():Math.max(virtualNow,Date.now()));
+                        const now = mode==='career'?Date.now():Math.max(virtualNow,Date.now());
+                        store.startJourney(input.id,now,scheduleClock(mode,now));
                     } else if (action === 'journey-next') store.nextJourneyLeg(mode==='career'?Date.now():Math.max(virtualNow,Date.now()));
                     else store.cancelJourney();
                     if (mode === 'demo' && action !== 'journey-cancel') { dc.connected = false; dt = null; suspend('demo'); }
@@ -158,7 +190,7 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
                 }
                 else if (action === 'reposition') {
                     if (typeof input.destination !== 'string') throw Error('Informe o destino do reposicionamento.');
-                    engine.reposition(input.destination.trim().toUpperCase());
+                    engine.reposition(input.destination.trim().toUpperCase(),scheduleClock(mode,mode==='career'?Date.now():Math.max(virtualNow,Date.now())));
                     if (mode === 'demo') { dc.connected = false; dt = null; suspend('demo'); }
                 }
                 else if (action === 'confirm-location') {
@@ -172,7 +204,8 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
                         prepareDemo();
                 }
                 else if (action === 'accept') {
-                    engine.accept(String(input.id),mode==='career'?Date.now():Math.max(virtualNow,Date.now()));
+                    const now = mode==='career'?Date.now():Math.max(virtualNow,Date.now());
+                    engine.accept(String(input.id),now,marketClock(mode,now));
                     if (mode === 'demo' && !iterator) {
                         dc.connected = false;
                         suspend('demo');
@@ -216,7 +249,7 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
                     const currentTelemetry = mode === 'career' ? xplane.telemetry : dt;
                     const wasConnected = (mode === 'career' ? xplane.connection : dc).connected;
                     if (mode === 'demo') stopDemo();
-                    engine.cancel(mode==='career'?Date.now():virtualNow);
+                    engine.cancel(mode==='career'?Date.now():virtualNow, store.active() ? missionTime(store.active()!, currentTelemetry) : null);
                     boarding[mode].processPending(currentTelemetry, wasConnected, mode === 'career' ? Date.now() : virtualNow);
                 }
                 else if (mode === 'demo' && action === 'run') {
@@ -259,5 +292,5 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
             send(res, 400, { error: e instanceof Error ? e.message : String(e) });
         }
     });
-    return { server, stores, engines, boarding, plugin, xplane, state, start: () => { xplane.start(); plugin.start(); }, close: () => { plugin.close(); clearInterval(heartbeat); stopDemo(); xplane.stop(); server.close(); stores.career.close(); stores.demo.close(); } };
+    return { server, stores, engines, boarding, plugin, xplane, state, start: () => { xplane.start(); plugin.start(); }, close: () => { plugin.close(); clearInterval(heartbeat); clearInterval(marketTimer); stopDemo(); xplane.stop(); server.close(); stores.career.close(); stores.demo.close(); } };
 }

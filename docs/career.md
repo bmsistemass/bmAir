@@ -51,7 +51,8 @@ Depois de definir a base:
 
 - Só é possível aceitar um contrato com origem na localização registrada.
 - Uma chegada validada muda a localização para o destino.
-- Cancelar antes do início conserva a posição; cancelar após iniciar exige confirmá-la novamente.
+- Um voo livre também atualiza a localização ao permanecer 15 segundos parado no novo aeroporto, conforme as condições abaixo.
+- Cancelar antes do início conserva a posição; cancelar após iniciar exige uma nova confirmação manual ou automática no solo.
 - Não é possível redefinir a base ou usar a confirmação de localização para transportar uma aeronave cuja posição já é conhecida.
 
 Para preservar a compatibilidade, antes de escolher a base os contratos mantêm o funcionamento anterior. Níveis e reputação funcionam desde a atualização. A definição da base ativa a continuidade geográfica da operação.
@@ -63,6 +64,16 @@ Escolha outro destino na aba **Carreira** e use **Preparar reposicionamento**. O
 Cada trecho tem no máximo 450 km. Para destinos mais distantes, faça uma parada intermediária. Um reposicionamento não transporta automaticamente o avião e não escreve peso, combustível ou posição no simulador.
 
 Se a posição estiver desconhecida, pare em um aeroporto da malha, com conexão válida, sem pausa/replay e abaixo de dois nós, e use **Confirmar localização pelo simulador**. A posição precisa estar dentro do raio configurado. Missões ativas e passageiros pendentes impedem essa confirmação. Em Demo, a ação usa apenas telemetria sintética.
+
+## Localização após voo livre
+
+Sem missão ou sequência ativa e sem passageiros aguardando desembarque, o BM Air acompanha o aeroporto atual pelo simulador. Após **15 segundos contínuos no solo, abaixo de dois nós**, dentro do raio configurado de um aeroporto da malha, a localização da carreira e do exemplar selecionado na frota é atualizada em conjunto. As outras aeronaves permanecem onde estavam. A base operacional continua fixa.
+
+É necessário ter base definida, conexão e telemetria válidas, sem pausa ou replay. Movimento, saída do raio, pausa, desconexão ou lacuna de dados reiniciam a espera. Uma identificação de modelo diferente da aeronave selecionada impede a atualização; exemplares comprados ou alugados exigem identificação disponível, como no início de uma missão.
+
+A sincronização também funciona ao conectar já estacionado ou depois de reiniciar o backend, sem precisar observar a decolagem anterior. Ela confirma a posição atual; não comprova o trajeto percorrido. Assim, o aeroporto de um voo livre já realizado pode ser reconhecido após atualizar e reiniciar o BM Air. Não é preciso criar um reposicionamento retroativo ou editar o banco.
+
+O voo livre continua somando horas e desgaste pelos dados observados, sem criar missão, receita, custo de missão, XP, reputação ou visita para conquistas. Em Demo, somente a telemetria sintética é considerada.
 
 ## Atualizar uma carreira existente
 

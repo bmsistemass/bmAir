@@ -1,6 +1,8 @@
-import { distance, type Mission, type Settings, type Telemetry } from './model.js';
+import { distance, type Mission, type Settings, type Telemetry, type TimeBasis } from './model.js';
+import { alignSimulatorTime } from './sim-time.js';
 
 export interface MissionSchedule {
+    timeBasis?: TimeBasis;
     departureAt: number;
     arrivalAt: number;
     durationSeconds: number;
@@ -15,6 +17,7 @@ export interface MissionSchedule {
 export const airportDelayReasons = { atc: 'Liberação da torre ou da pista', apron: 'Pátio ou posição de estacionamento', ground_service: 'Serviço de solo do aeroporto' } as const;
 export type AirportDelayReason = keyof typeof airportDelayReasons;
 export interface AirportWait {
+    previousSimulatorAt?: number | null;
     active: boolean;
     reason: AirportDelayReason;
     originSeconds: number;
@@ -33,13 +36,13 @@ export interface Punctuality {
     xpPenalty: number;
 }
 
-export function createSchedule(mission: Pick<Mission,'id'|'distanceKm'>, settings: Settings, at = Date.now()): MissionSchedule {
+export function createSchedule(mission: Pick<Mission,'id'|'distanceKm'>, settings: Settings, at = Date.now(), timeBasis: TimeBasis = 'system'): MissionSchedule {
     const slot = 15 * 60 * 1000;
     const offset = [...mission.id].reduce((sum,c) => sum+c.charCodeAt(0),0)%3 * 5 * 60 * 1000;
     const departureAt = Math.ceil((at + 15*60*1000)/slot)*slot+offset;
     const cruiseKmh = settings.seats > 4 ? 280 : 180;
     const durationSeconds = Math.ceil((mission.distanceKm/cruiseKmh*3600+15*60)/60)*60;
-    return { departureAt, arrivalAt: departureAt+durationSeconds*1000, durationSeconds, graceSeconds: 30*60, carriedAirportSeconds: 0,
+    return { timeBasis, departureAt, arrivalAt: departureAt+durationSeconds*1000, durationSeconds, graceSeconds: 30*60, carriedAirportSeconds: 0,
         penaltyBlockSeconds: 5*60, moneyPercentPerBlock: 5, maxMoneyPercent: 50, xpPerBlock: 10, maxXpPenalty: 100 };
 }
 export function airportPhase(mission: Mission, telemetry: Telemetry): 'origin' | 'destination' | null {
@@ -56,10 +59,14 @@ export function observeAirportWait(mission: Mission, telemetry: Telemetry): bool
     const phase = airportPhase(mission,telemetry);
     const seconds = wait.previousAt === null ? 0 : (telemetry.at-wait.previousAt)/1000;
     if (phase && wait.previousPhase===phase && seconds>0 && seconds*1000 <= (mission.rules?.staleMs ?? 2500)) {
-        if (phase==='origin') wait.originSeconds+=seconds;
-        else wait.destinationSeconds+=seconds;
+        const simulated = mission.timeBasis === 'simulator';
+        const gameSeconds = telemetry.simulatorAt != null && wait.previousSimulatorAt != null ? (alignSimulatorTime(telemetry.simulatorAt,wait.previousSimulatorAt)-wait.previousSimulatorAt)/1000 : 0;
+        const credit = simulated ? Math.max(0, gameSeconds) : seconds;
+        if (phase==='origin') wait.originSeconds+=credit;
+        else wait.destinationSeconds+=credit;
     }
     wait.previousAt=telemetry.at;
+    wait.previousSimulatorAt=telemetry.simulatorAt ?? null;
     wait.previousPhase=phase;
     if (!phase) wait.active=false;
     return true;
@@ -67,6 +74,7 @@ export function observeAirportWait(mission: Mission, telemetry: Telemetry): bool
 export function resetAirportObservation(mission: Mission): boolean {
     if (!mission.airportWait || mission.airportWait.previousAt===null) return false;
     mission.airportWait.previousAt=null;
+    mission.airportWait.previousSimulatorAt=null;
     mission.airportWait.previousPhase=null;
     return true;
 }

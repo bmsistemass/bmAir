@@ -1,19 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { roster, type Manifest, type VisualPreferences } from '../shared/passengers.js';
 import { DatabaseSync } from 'node:sqlite';
-import { defaults, distance, newRuntime, type Mission, type Settings, type Ledger } from '../shared/model.js';
+import { defaults, distance, newRuntime, type Mission, type Settings, type Ledger, type ScheduleClock } from '../shared/model.js';
 import { airports } from './airports.js';
-import { appendGeneratedContracts, upgradeAvailableCategories } from './contracts.js';
+import { appendGeneratedContracts, upgradeAvailableCategories, refreshContractMarket } from './contracts.js';
 import { initializeCareer, readCareer, saveCareer, snapshotCareer, recordCareerResult, missionXp } from './career.js';
 import { categoryOf, missionCategories } from '../shared/career.js';
 import { demandQuote } from '../shared/demand.js';
 import { profileKeys, type AircraftModel } from '../shared/operations.js';
 import { initializeOperations, operationsView } from './operations.js';
-import { acquireAircraft, addFleetSeconds, recordFleetUsage, returnAircraft, saveSelectedProfile, selectAircraft, serviceAircraft, syncFleetLocation } from './fleet.js';
+import { acquireAircraft, addFleetSeconds, recordFleetUsage, returnAircraft, saveSelectedProfile, selectAircraft, selectedAircraft, serviceAircraft, syncFleetLocation } from './fleet.js';
 import { activeJourney, cancelJourney, finishJourneyLeg, nextJourneyLeg, startJourney } from './journeys.js';
 import { checkAchievements } from './achievements.js';
 import { evaluateFlight } from './rating.js';
 import { assessPunctuality, createSchedule, resetAirportObservation } from '../shared/schedule.js';
+import { missionTime } from '../shared/sim-time.js';
 export class Store {
     db: DatabaseSync;
     constructor(path: string) {
@@ -38,7 +39,7 @@ export class Store {
             this.db.prepare('INSERT INTO passenger_visual VALUES(1,?,0,0,1)').run(randomUUID().replaceAll('-', ''));
         }
         for (const m of this.missions()) {
-            if (m.status !== 'available' && m.type === 'passengers' && !this.manifest(m.id)) {
+            if (m.status !== 'available' && m.status !== 'expired' && m.type === 'passengers' && !this.manifest(m.id)) {
                 const inFlight = (m.status === 'accepted' || m.status === 'in_progress') && m.runtime.started;
                 this.createManifest(m, !inFlight, true, inFlight ? 'boarded' : m.status === 'completed' || m.status === 'cancelled' ? 'disembarked' : 'not_boarded');
             }
@@ -68,8 +69,11 @@ export class Store {
     private replenishContracts() {
         appendGeneratedContracts(this.db);
     }
+    refreshContracts(clock: ScheduleClock, now = Date.now(), renew = false) {
+        return this.transaction(() => refreshContractMarket(this.db, clock, now, renew));
+    }
     career() { return snapshotCareer(this.db); }
-    operations(at = Date.now()) { return operationsView(this.db,at); }
+    operations(at = Date.now(), clock?: ScheduleClock) { return operationsView(this.db,at,clock); }
     journey() { return activeJourney(this.db); }
     private requireIdle(includeJourney = true) {
         if (this.active() || this.occupiedManifest()) throw Error('Conclua a missão e o desembarque antes desta operação.');
@@ -85,10 +89,10 @@ export class Store {
             checkAchievements(this.db);
         });
     }
-    startJourney(offerId: string, now = Date.now()) {
+    startJourney(offerId: string, now = Date.now(), clock?: ScheduleClock) {
         this.transaction(() => {
             this.requireIdle();
-            const journey = startJourney(this.db, offerId, quote, now), first = journey.legs[0];
+            const journey = startJourney(this.db, offerId, quote, now, clock), first = journey.legs[0];
             this.createManifest(first);
             this.event(first.id, `Sequência ${journey.id} aceita; tarifas, aeronave e bônus fixados.`);
         });
@@ -138,6 +142,19 @@ export class Store {
             this.replenishContracts();
         });
     }
+    // Chamado somente após observação contínua de estacionamento pelo Engine.
+    observeLocation(code: string) {
+        const profile = readCareer(this.db);
+        if (!profile.baseAirportCode || (profile.locationAirportCode === code && selectedAircraft(this.db).locationAirportCode === code)) return;
+        this.transaction(() => {
+            this.requireIdle();
+            if (!airports.some(a => a.code === code)) throw Error('Aeroporto fora da malha regional.');
+            profile.locationAirportCode = code;
+            saveCareer(this.db, profile);
+            syncFleetLocation(this.db, code);
+            this.replenishContracts();
+        });
+    }
     settings(): Settings { return JSON.parse((this.db.prepare('SELECT body FROM config WHERE id=1').get() as {
         body: string;
     }).body); }
@@ -146,7 +163,7 @@ export class Store {
             const old = this.settings();
             if (this.journey() && profileKeys.some(key => old[key] !== s[key])) throw Error('Mantenha o perfil da aeronave até concluir ou cancelar a sequência.');
             if (s.initialBalance !== old.initialBalance) {
-                if (this.missions().some(m => m.status !== 'available'))
+                if (this.missions().some(m => m.status !== 'available' && m.status !== 'expired'))
                     throw Error('Saldo inicial só pode mudar antes do primeiro contrato.');
                 this.db.prepare("UPDATE ledger SET amountCents=? WHERE kind='opening'").run(Math.round(s.initialBalance * 100));
             }
@@ -178,17 +195,20 @@ export class Store {
     auditEvents(id: string): { id: number; at: number; message: string }[] {
         return this.db.prepare('SELECT id,at,message FROM events WHERE missionId=? ORDER BY id').all(id) as unknown as { id: number; at: number; message: string }[];
     }
-    settle(m: Mission, cancel = false, observedAt = Date.now()) {
+    settle(m: Mission, cancel = false, observedAt = Date.now(), simulatorAt?: number | null) {
         return this.transaction(() => {
             const current = this.get(m.id);
+            if (current.status === 'expired') throw Error('Uma oferta expirada não pode ser concluída nem cancelada.');
             if (current.status === 'completed' || current.status === 'cancelled')
                 return false;
             if (!cancel && (!m.runtime.tookOff || m.runtime.airSeconds < 10 || m.runtime.parkedSeconds < 15 || m.runtime.review || m.runtime.needsResume))
                 throw Error('Condições de conclusão não atendidas.');
+            const flightAt = m.timeBasis === 'simulator' ? simulatorAt ?? missionTime(m,m.runtime.anchor) ?? m.departureAt ?? m.acceptedSimulatorAt : observedAt;
+            if (m.timeBasis === 'simulator' && (flightAt == null || !Number.isFinite(flightAt))) throw Error('Aguarde o relógio do X-Plane antes de finalizar a missão.');
             m.status = cancel ? 'cancelled' : 'completed';
             m.finishedAt = Date.now();
-            m.arrivalAt = cancel ? null : observedAt;
-            const punctuality = assessPunctuality(m,observedAt,readCareer(this.db).xp);
+            m.arrivalAt = cancel ? null : flightAt!;
+            const punctuality = assessPunctuality(m,flightAt!,readCareer(this.db).xp);
             if (punctuality) m.punctuality=punctuality;
             if (m.airportWait) { m.airportWait.active=false;resetAirportObservation(m); }
             if (!cancel && (m.punctuality?.late || (!m.schedule && m.terms?.timeLimitSeconds != null && m.runtime.airSeconds > m.terms.timeLimitSeconds)))
@@ -260,14 +280,15 @@ export class Store {
     }
     close() { this.db.close(); }
 }
-export function quote(m: Mission, s: Settings, at = Date.now()): Mission {
+export function quote(m: Mission, s: Settings, at = Date.now(), clock?: ScheduleClock): Mission {
     const category = categoryOf(m), spec = missionCategories[category];
     const loadKg = m.passengers * (s.passengerKg + s.baggageKg) + m.cargoKg;
     const demand = demandQuote(m.destination.code, m.type, at);
     const basePayCents = Math.round((s.fixedPay + m.distanceKm * s.perKm + m.passengers * s.perPassenger + m.cargoKg * s.perCargoKg) * 100 * spec.multiplier * demand.multiplier);
     const bonusPayCents = category === 'express_cargo' ? Math.round(basePayCents * 0.25) : 0;
-    const schedule=m.schedule ?? (m.status==='available' && m.type!=='reposition' ? createSchedule(m,s,at) : undefined);
-    return { ...m, schedule, loadKg, totalKg: s.emptyKg + s.pilotKg + s.plannedFuelKg + loadKg, payCents: basePayCents + bonusPayCents,
+    const schedule=m.status==='available' && clock ? (clock.at === null || m.type === 'reposition' ? undefined : m.offer && m.offer.timeBasis===clock.basis ? m.schedule : createSchedule(m,s,clock.at,clock.basis))
+        : m.schedule ?? (m.status==='available' && m.type!=='reposition' ? createSchedule(m,s,at) : undefined);
+    return { ...m, timeBasis: m.status==='available' && clock ? clock.basis : m.timeBasis, schedule, loadKg, totalKg: s.emptyKg + s.pilotKg + s.plannedFuelKg + loadKg, payCents: basePayCents + bonusPayCents,
         terms: { category, demand, basePayCents, bonusPayCents, timeLimitSeconds: category === 'express_cargo' && !schedule ? Math.ceil(m.distanceKm / 160 * 3600 + 900) : null, xpReward: missionXp(m) } };
 }
 export function loadError(m: Mission, s: Settings) { if (m.passengers > s.seats - 1)

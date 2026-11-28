@@ -10,6 +10,8 @@ import { flight } from '../server/demo.js';
 import { defaults } from '../shared/model.js';
 import { DATAREFS } from '../server/xplane.js';
 import { saveCareer, readCareer } from '../server/career.js';
+import { simulatorTimestamp, punctualityTime } from '../shared/sim-time.js';
+import { assessPunctuality } from '../shared/schedule.js';
 // Executa o handler HTTP real, sem abrir socket (restrito no ambiente de desenvolvimento).
 async function request(app: ReturnType<typeof createApp>, path: string, method = 'GET', body?: unknown, origin?: string): Promise<{
     status: number;
@@ -137,14 +139,14 @@ test('backend recebe voo já em andamento: painel conta sem iniciar a missão ac
             return Response.json({ data: [{ id: names.indexOf(name as typeof names[number]) + 1, name, value_type: name === DATAREFS.aircraftPath ? 'data' : 'float' }] });
         }
         const key = Object.keys(DATAREFS)[Number(url.pathname.split('/').at(-2)) - 1];
-        const values: Record<string, number | string> = { lat: -6.05553, lon: -39.24124, speedMps: 37.08362, onGround: 0, paused: paused ? 1 : 0, fuelKg: 89.21424, replay: 0, aircraftPath: Buffer.from('Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP.acf').toString('base64') };
+        const values: Record<string, number | string> = { localTimeSeconds: 9*3600, localDateDays: 100, lat: -6.05553, lon: -39.24124, speedMps: 37.08362, onGround: 0, paused: paused ? 1 : 0, fuelKg: 89.21424, replay: 0, aircraftPath: Buffer.from('Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP.acf').toString('base64') };
         return Response.json({ data: values[key] });
     }) as typeof fetch;
     const app = createApp(dir, { xplaneFetch: fetcher, pluginTransport: false });
     const flush = () => new Promise<void>(resolve => setImmediate(resolve));
     try {
-        await request(app, '/api/career/accept', 'POST', { id: 'CE-001' });
         app.start(); await flush();
+        assert.equal((await request(app, '/api/career/accept', 'POST', { id: 'CE-001' })).status, 200);
         for (let i = 0; i < 6; i++) { context.mock.timers.tick(500); await flush(); }
         const state = (await request(app, '/api/career/state')).data;
         assert.equal(state.connection.connected, true);
@@ -168,6 +170,101 @@ test('backend recebe voo já em andamento: painel conta sem iniciar a missão ac
         assert.equal(app.state('career').flightTime.totalSeconds, 4);
         assert.equal(app.state('demo').flightTime.totalSeconds, 0);
     } finally { app.close(); context.mock.timers.reset(); rmSync(dir, { recursive: true }); }
+});
+
+test('HTTP: contratos e atrasos seguem o relógio do X-Plane mesmo com hora real diferente ou pausa', async context => {
+    context.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.UTC(2026,10,27,16) });
+    const dir = mkdtempSync(join(tmpdir(),'bm-sim-time-http-'));
+    let gameSeconds = 9*3600, paused = false;
+    const names = Object.values(DATAREFS);
+    const fetcher = (async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        if (url.pathname === '/api/capabilities') return Response.json({ api: { versions: ['v3'] } });
+        if (url.pathname.endsWith('/datarefs')) {
+            const name = url.searchParams.get('filter[name]');
+            return Response.json({ data: [{ id: names.indexOf(name as typeof names[number])+1, name, value_type: name===DATAREFS.aircraftPath?'data':'float' }] });
+        }
+        const key = Object.keys(DATAREFS)[Number(url.pathname.split('/').at(-2))-1];
+        const values: Record<string,number|string> = { lat: -6.346666667, lon: -39.294444444, speedMps: 0, onGround: 1, paused: paused?1:0, replay: 0, fuelKg: 90,
+            aircraftPath: Buffer.from('Aircraft/Cessna_172SP.acf').toString('base64'), localDateDays: 121, localTimeSeconds: gameSeconds };
+        return Response.json({ data: values[key] });
+    }) as typeof fetch;
+    const app = createApp(dir,{xplaneFetch:fetcher,pluginTransport:false});
+    const flush = () => new Promise<void>(resolve=>setImmediate(resolve));
+    try {
+        assert.equal((await request(app,'/api/career/accept','POST',{id:'CE-002'})).status,400);
+        assert.equal(app.state('career').missions[0].schedule,undefined);
+        app.start(); await flush();
+        const accepted = await request(app,'/api/career/accept','POST',{id:'CE-002',simulatorAt:Date.now()});
+        assert.equal(accepted.status,200);
+        const gameAt = simulatorTimestamp(121,gameSeconds)!;
+        assert.equal(accepted.data.active.acceptedSimulatorAt,gameAt);
+        assert.equal(accepted.data.active.timeBasis,'simulator');
+        assert.ok(accepted.data.active.schedule.departureAt>gameAt);
+        assert.equal((await request(app,'/api/career/start','POST')).status,200);
+        assert.equal(app.state('career').active!.departureAt,gameAt);
+        paused = true;
+        context.mock.timers.tick(6*3600000); await flush();
+        let state = app.state('career');
+        assert.equal(state.simulatorNow,gameAt);
+        assert.equal(assessPunctuality(state.active!,punctualityTime(state.active!,state))!.late,false);
+        const lateGame = state.active!.schedule!.arrivalAt+(state.active!.schedule!.graceSeconds+1)*1000;
+        paused = false; gameSeconds = (lateGame-simulatorTimestamp(121,0)!)/1000;
+        context.mock.timers.tick(500); await flush();
+        state = app.state('career');
+        assert.equal(state.simulatorNow,lateGame);
+        assert.equal(assessPunctuality(state.active!,punctualityTime(state.active!,state))!.late,true);
+        assert.equal((await request(app,'/api/career/cancel','POST')).status,200);
+        assert.equal(app.stores.career.get('CE-002').punctuality!.late,true);
+        assert.equal(app.stores.career.get('CE-002').arrivalAt,null);
+        assert.equal(app.state('demo').missions[0].timeBasis,'demo');
+        assert.equal(app.state('demo').simulatorNow,null);
+    } finally { app.close(); context.mock.timers.reset(); rmSync(dir,{recursive:true}); }
+});
+
+test('mercado renova em segundo plano sem navegador; API rejeita vencidos e renova sem afetar outro ambiente', async context => {
+    const now = Date.UTC(2026,10,27,16), game = Date.UTC(2001,10,27,9);
+    context.mock.timers.enable({apis:['setTimeout','setInterval','Date'],now});
+    const dir = mkdtempSync(join(tmpdir(),'bm-market-http-')),app = createApp(dir,{pluginTransport:false});
+    try {
+        app.xplane.telemetry = {at:now,simulatorAt:game,lat:-3.775833333,lon:-38.532222222,onGround:true,speedMps:0,paused:false,replay:false,fuelKg:90};
+        Object.assign(app.xplane.connection,{connected:true,lastUpdate:now});
+        const initial = (await request(app,'/api/career/state')).data;
+        const originalIds = initial.missions.map((m:any)=>m.id);
+        const expiresAt = Math.min(...initial.missions.map((m:any)=>m.offer.expiresAt));
+        await request(app,'/api/demo/state');
+        const demo = app.stores.demo.missions();
+        const rawInitial = app.stores.career.missions();
+        app.xplane.telemetry = {...app.xplane.telemetry,at:now+5000,simulatorAt:expiresAt,replay:true};
+        app.xplane.connection.lastUpdate = now+5000;
+        context.mock.timers.tick(5000);
+        assert.deepEqual(app.stores.career.missions(),rawInitial);
+        // A leitura futura fica atual exatamente no disparo do timer; não há GET para provocar a renovação.
+        app.xplane.telemetry = {...app.xplane.telemetry,at:now+10000,simulatorAt:expiresAt,replay:false};
+        app.xplane.connection.lastUpdate = now+10000;
+        context.mock.timers.tick(5000);
+        const expired = app.stores.career.missions().filter(m=>m.status==='expired');
+        assert.ok(expired.length>0);
+        assert.equal(app.stores.career.missions().filter(m=>m.status==='available').length,12);
+        assert.ok(app.stores.career.missions().some(m=>!originalIds.includes(m.id)));
+        assert.deepEqual(app.stores.demo.missions(),demo);
+        const rejected = await request(app,'/api/career/accept','POST',{id:expired[0].id});
+        assert.equal(rejected.status,400);assert.match(rejected.data.error,/expirou/);
+        assert.equal((await request(app,'/api/career/contracts-refresh','POST',{},'https://outra-origem.test')).status,403);
+        const before = app.stores.career.missions(),ledger = app.stores.career.ledger(),profile = app.stores.career.career();
+        const refreshed = await request(app,'/api/career/contracts-refresh','POST',{clock:0});
+        assert.equal(refreshed.status,200);
+        assert.equal(refreshed.data.missions.filter((m:any)=>m.status==='available').length,12);
+        assert.ok(before.filter(m=>m.status==='available').every(m=>app.stores.career.get(m.id).offer!.expiryReason==='renewed'));
+        assert.deepEqual(app.stores.career.ledger(),ledger);
+        assert.deepEqual(app.stores.career.career(),profile);
+        const saved = app.stores.career.missions();
+        app.xplane.connection.connected = false;
+        context.mock.timers.tick(5000);
+        assert.deepEqual(app.stores.career.missions(),saved);
+        assert.equal((await request(app,'/api/career/contracts-refresh','POST')).status,400);
+        assert.deepEqual(app.stores.career.missions(),saved);
+    } finally {app.close();context.mock.timers.reset();rmSync(dir,{recursive:true});}
 });
 
 test('HTTP de embarque: demo isolada, bloqueio de início e cancelamento no solo', async () => {

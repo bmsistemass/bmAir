@@ -81,3 +81,23 @@ test('telemetria opcional de avaliação ausente ou com erro não interrompe os 
     await degraded.discover();const partial=await degraded.poll();
     assert.equal(partial.normalG,null);assert.equal(partial.paused,false);assert.ok(partial.lat!==null);
 });
+
+test('leitura do relógio do jogo é independente da hora real; falta ou falha não derruba telemetria de voo', async () => {
+    const m = mock(), xp = new XPlane(()=>defaults,()=>{},()=>{},m.fetcher);
+    await xp.discover();
+    const t = await xp.poll();
+    assert.equal(t.simulatorAt,Date.UTC(2001,0,1));
+    assert.ok(t.at>Date.UTC(2020,0,1));
+    for (const kind of ['missing','invalid','failure'] as const) {
+        const partialMock = mock(kind==='missing'?{missing:'localTimeSeconds'}:kind==='invalid'?{badValue:'localDateDays'}:{});
+        const id = Object.keys(DATAREFS).indexOf('localTimeSeconds')+1;
+        const fetcher = (async (input: RequestInfo | URL,init?:RequestInit) => kind==='failure'&&String(input).endsWith(`/datarefs/${id}/value`)
+            ? new Response('{}',{status:500}) : partialMock.fetcher(input,init)) as typeof fetch;
+        const partial = new XPlane(()=>defaults,()=>{},()=>{},fetcher);
+        await partial.discover(); const frame=await partial.poll();
+        assert.equal(frame.simulatorAt,null,kind);
+        assert.equal(frame.onGround,true,kind);
+        assert.equal(frame.fuelKg,90,kind);
+        assert.ok(partial.connection.unavailable.some(key=>key.startsWith('local')),kind);
+    }
+});

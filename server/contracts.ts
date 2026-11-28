@@ -1,9 +1,11 @@
 import { airports } from './airports.js';
 import type { DatabaseSync } from 'node:sqlite';
-import { distance, newRuntime, type Mission, type Settings } from '../shared/model.js';
+import { distance, newRuntime, type Mission, type Settings, type ScheduleClock } from '../shared/model.js';
 import { categoryOf, careerView, missionCategories, type CareerProfile, type MissionCategory } from '../shared/career.js';
 import { readCareer } from './career.js';
 import { demandQuote } from '../shared/demand.js';
+import { createSchedule } from '../shared/schedule.js';
+import { offerExpired, offerTime, offerValidityMinutes } from '../shared/contract-market.js';
 
 export const availableContractTarget = 12;
 const routeKey = (m: Pick<Mission, 'origin' | 'destination'>) => `${m.origin.code}/${m.destination.code}`;
@@ -88,13 +90,51 @@ export function generateContracts(history: Mission[], settings: Settings, profil
 
 // O chamador mantém a transação para que conclusão/pagamento e reposição
 // sejam atômicos. INSERT simples impede sobrescrever qualquer contrato existente.
-export function appendGeneratedContracts(db: DatabaseSync): Mission[] {
+export function appendGeneratedContracts(db: DatabaseSync, at = Date.now(), clock?: ScheduleClock): Mission[] {
     const history = db.prepare('SELECT body FROM missions ORDER BY rowid').all().map(row => JSON.parse(row.body as string) as Mission);
     const settings = JSON.parse(db.prepare('SELECT body FROM config WHERE id=1').get()!.body as string) as Settings;
-    const added = generateContracts(history, settings, readCareer(db));
+    const added = generateContracts(history, settings, readCareer(db), at);
     const insert = db.prepare('INSERT INTO missions(id,status,body) VALUES(?,?,?)');
-    for (const mission of added) insert.run(mission.id, mission.status, JSON.stringify(mission));
+    for (const mission of added) {
+        if (clock?.at != null) publishOffer(mission, settings, clock);
+        insert.run(mission.id, mission.status, JSON.stringify(mission));
+    }
     return added;
+}
+
+function publishOffer(mission: Mission, settings: Settings, clock: ScheduleClock) {
+    const publishedAt = clock.at!, minutes = offerValidityMinutes(mission);
+    const validUntil = publishedAt + minutes*60000;
+    mission.timeBasis = clock.basis;
+    mission.schedule = createSchedule(mission, settings, publishedAt + Math.max(0, minutes-30)*60000, clock.basis);
+    mission.offer = { publishedAt, validUntil, expiresAt: Math.min(validUntil, mission.schedule.departureAt), timeBasis: clock.basis };
+}
+
+// O chamador engloba expiração e geração na mesma transação.
+export function refreshContractMarket(db: DatabaseSync, clock: ScheduleClock, now = Date.now(), renew = false) {
+    if (clock.at === null || !Number.isFinite(clock.at)) {
+        if (renew) throw Error('Aguarde o relógio do simulador para renovar as ofertas.');
+        return { expired: 0, added: 0 };
+    }
+    const settings = JSON.parse(db.prepare('SELECT body FROM config WHERE id=1').get()!.body as string) as Settings;
+    const offers = db.prepare("SELECT body FROM missions WHERE status='available'").all().map(row => JSON.parse(row.body as string) as Mission);
+    const update = db.prepare("UPDATE missions SET status=?,body=? WHERE id=? AND status='available'");
+    let expired = 0;
+    for (const mission of offers) {
+        if (mission.journeyId || mission.type === 'reposition') continue;
+        let changed = false;
+        if (!mission.offer || mission.offer.timeBasis !== clock.basis) { publishOffer(mission, settings, clock); changed = true; }
+        if (renew || offerExpired(mission, clock.at)) {
+            mission.status = 'expired';
+            mission.offer!.expiredAt = offerTime(mission, clock.at);
+            mission.offer!.expiryReason = renew ? 'renewed' : mission.schedule!.departureAt <= mission.offer!.validUntil ? 'departure' : 'validity';
+            changed = true;
+            expired++;
+        }
+        if (changed) update.run(mission.status, JSON.stringify(mission), mission.id);
+    }
+    const added = appendGeneratedContracts(db, now, clock);
+    return { expired, added: added.length };
 }
 
 // Acrescenta categoria às ofertas antigas, preservando contratos aceitos e históricos.

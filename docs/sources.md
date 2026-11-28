@@ -31,6 +31,10 @@ Nomes e unidades também foram conferidos diretamente em `Resources/plugins/Data
 | Pausa | `sim/time/paused` | int | boolean |
 | Combustível total | `sim/flightmodel/weight/m_fuel_total` | float | kg |
 | Replay | `sim/time/is_in_replay` | int | boolean |
+| Hora local do jogo | `sim/time/local_time_sec` | float | segundos desde meia-noite na posição do jogador |
+| Data local do jogo | `sim/time/local_date_days` | int | dias desde 1º de janeiro na posição do jogador |
+
+Os dois campos do relógio foram conferidos no catálogo local em 27/11/2026. A [documentação oficial de inicialização de voo](https://developer.x-plane.com/article/flight-initialization-api/#date-and-time) confirma a convenção de dia do ano com zero em 1º de janeiro. A descoberta e leitura usam somente os GET de datarefs da [Web API oficial](https://developer.x-plane.com/article/x-plane-web-api/); o BM Air não ajusta o relógio do simulador.
 
 IDs são sempre descobertos por nome e só utilizados se a resposta do simulador confirmar nome, ID e tipo numérico. Conversão de velocidade: 1 m/s = 1,943844492 nós.
 

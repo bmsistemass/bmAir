@@ -33,6 +33,8 @@ Todos os preços são regras fictícias de jogo. A taxa de aluguel não é reemb
 
 Para comprar ou alugar, defina a base e confirme a localização. A aeronave é entregue no aeroporto atual e deve ser selecionada na frota. A troca exige que ela esteja no mesmo aeroporto da operação; uma aeronave que ficou em outra cidade continua lá. A seleção carrega o perfil próprio daquele exemplar, conservando as configurações econômicas e de conexão. O perfil inicial do C172 continua personalizável.
 
+Após um voo livre, a localização do exemplar selecionado e da carreira é sincronizada depois de 15 segundos parado no aeroporto observado, sem mover os demais exemplares. É necessário estar sem missão, sequência ou passageiros pendentes e cumprir as [condições de telemetria e estacionamento](career.md#localização-após-voo-livre).
+
 Carregue manualmente o modelo correspondente no X-Plane. Novas aeronaves compradas/alugadas exigem identificação do arquivo ACF ao iniciar o voo: `Cessna_172SP.acf` ou `Baron_58.acf`. O exemplar inicial mantém a compatibilidade das carreiras anteriores. O aplicativo não instala, move ou carrega aeronaves no simulador e não redistribui seus recursos.
 
 O Baron usa um perfil inicial de seis assentos totais, 1.828 kg vazio, 2.495 kg de peso máximo e 200 kg de combustível planejado. A capacidade efetiva depende dos pesos configurados; cinco passageiros podem exigir menos combustível planejado. Confira o avião e o balanceamento manualmente. A fonte e os limites do perfil estão em [sources.md](sources.md#frota-e-avaliação-do-voo).

@@ -58,6 +58,7 @@ export function careerView(profile: CareerProfile, recentResults: CareerResult[]
 export function contractAccessError(mission: Mission, profile: CareerProfile): string | null {
     const category = missionCategories[categoryOf(mission)], career = careerView(profile);
     if (mission.status !== 'available') return null;
+    if (mission.timeBasis === 'simulator' && !mission.schedule) return 'Conecte ao X-Plane e aguarde o relógio do simulador para ver os horários e aceitar.';
     if (category.level > career.level) return `Requer nível ${category.level}: ${category.label}.`;
     if (category.reputation > career.reputation) return `Requer reputação ${category.reputation}/100.`;
     if (profile.baseAirportCode && !profile.locationAirportCode) return 'Confirme a localização da aeronave, parada no solo, antes de aceitar outro voo.';

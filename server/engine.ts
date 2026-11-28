@@ -1,7 +1,9 @@
-import { distance, newRuntime, type Telemetry, type Mission } from '../shared/model.js';
+import { distance, newRuntime, type Telemetry, type Mission, type ScheduleClock } from '../shared/model.js';
+import { missionTime } from '../shared/sim-time.js';
+import { offerTime } from '../shared/contract-market.js';
 import { contractAccessError } from '../shared/career.js';
 import { airports } from './airports.js';
-import { fleetAssignment } from './fleet.js';
+import { fleetAssignment, selectedAircraft } from './fleet.js';
 import { aircraftCatalog } from '../shared/operations.js';
 import { observeQuality } from './rating.js';
 import { airportDelayReasons, airportPhase, observeAirportWait, resetAirportObservation, type AirportDelayReason } from '../shared/schedule.js';
@@ -17,15 +19,42 @@ export function valid(t: Telemetry | null, now: number, staleMs: number): t is T
     return !!t && now >= t.at && now - t.at <= staleMs && t.lat !== null && Number.isFinite(t.lat) && Math.abs(t.lat) <= 90 && t.lon !== null && Number.isFinite(t.lon) && Math.abs(t.lon) <= 180 && t.speedMps !== null && Number.isFinite(t.speedMps) && t.speedMps >= 0 && typeof t.onGround === 'boolean' && t.paused === false && t.replay !== true;
 }
 export class Engine {
+    private locationObservation: { airportCode: string; aircraftId: string; at: number; seconds: number } | null = null;
     constructor(public store: Store) { }
-    accept(id: string, now = Date.now()) { this.store.transaction(() => { if (this.store.journey()) throw Error('Conclua ou cancele a sequência antes de aceitar outro contrato.'); if (this.store.active())
-        throw Error('Já existe uma missão ativa.'); if(this.store.occupiedManifest()) throw Error('Desembarque os passageiros anteriores antes de aceitar outra missão.'); const m = this.store.get(id); if (m.status !== 'available')
-        throw Error('Este contrato já foi utilizado.'); const s = this.store.settings(); const error = contractAccessError(m, this.store.career()) ?? loadError(m, s); if (error)
-        throw Error(error); Object.assign(m, quote(m, s, now), { fleet: fleetAssignment(this.store.db), rules: s, status: 'accepted', acceptedAt: now }); this.store.save(m); this.store.createManifest(m); this.store.event(id, 'Contrato aceito; regras e pagamento fixados.'); }); }
-    reposition(destinationCode: string) {
+    private observeLocation(t: Telemetry, connected: boolean, now: number) {
+        const s = this.store.settings();
+        if (!connected || !valid(t, now, s.staleMs) || !t.onGround || t.speedMps * 1.943844492 >= 2 ||
+            this.store.active() || this.store.occupiedManifest() || this.store.journey() || !this.store.career().baseAirportCode) {
+            this.locationObservation = null;
+            return;
+        }
+        const aircraft = selectedAircraft(this.store.db);
+        const expected = aircraftCatalog[aircraft.model];
+        if ((t.aircraftPath && !t.aircraftPath.endsWith(expected.pathSuffix)) || (!t.aircraftPath && aircraft.id !== 'starter-c172')) {
+            this.locationObservation = null;
+            return;
+        }
+        const nearby = airports.map(airport => ({ airport, km: distance(t, airport) })).sort((a, b) => a.km - b.km)[0];
+        if (!nearby || nearby.km > s.proximityKm) {
+            this.locationObservation = null;
+            return;
+        }
+        const p = this.locationObservation;
+        if (p && t.at <= p.at) return;
+        const continuous = p && p.airportCode === nearby.airport.code && p.aircraftId === aircraft.id && t.at - p.at <= s.staleMs;
+        this.locationObservation = { airportCode: nearby.airport.code, aircraftId: aircraft.id, at: t.at,
+            seconds: continuous ? p.seconds + (t.at - p.at) / 1000 : 0 };
+        if (this.locationObservation.seconds >= 15) this.store.observeLocation(nearby.airport.code);
+    }
+    accept(id: string, now = Date.now(), clock?: ScheduleClock) { if (clock) this.store.refreshContracts(clock, now); this.store.transaction(() => { if (clock && (clock.at === null || !Number.isFinite(clock.at))) throw Error('Conecte ao X-Plane e aguarde o relógio do simulador antes de aceitar.'); if (this.store.journey()) throw Error('Conclua ou cancele a sequência antes de aceitar outro contrato.'); if (this.store.active())
+        throw Error('Já existe uma missão ativa.'); if(this.store.occupiedManifest()) throw Error('Desembarque os passageiros anteriores antes de aceitar outra missão.'); const m = this.store.get(id); if (m.status === 'expired') throw Error('Esta oferta expirou. Atualize o quadro e escolha uma das novas missões.'); if (m.status !== 'available')
+        throw Error('Este contrato já foi utilizado.'); if (m.offer && !clock) throw Error('Use o relógio da oferta para aceitar esta missão.'); const s = this.store.settings(); const error = contractAccessError(m, this.store.career()) ?? loadError(m, s); if (error)
+        throw Error(error); Object.assign(m, quote(m, s, now, clock), { acceptedSimulatorAt: clock?.basis === 'simulator' ? offerTime(m, clock.at!) : undefined, fleet: fleetAssignment(this.store.db), rules: s, status: 'accepted', acceptedAt: now }); this.store.save(m); this.store.createManifest(m); this.store.event(id, 'Contrato aceito; regras e pagamento fixados.'); }); }
+    reposition(destinationCode: string, clock?: ScheduleClock) {
         this.store.transaction(() => {
             if (this.store.journey()) throw Error('Conclua ou cancele a sequência antes de reposicionar.');
             if (this.store.active() || this.store.occupiedManifest()) throw Error('Conclua a missão e desembarque antes de reposicionar.');
+            if (clock?.at === null) throw Error('Conecte ao X-Plane e aguarde o relógio do simulador antes de reposicionar.');
             const profile = this.store.career();
             if (!profile.baseAirportCode || !profile.locationAirportCode) throw Error('Defina a base e confirme a localização da aeronave primeiro.');
             const origin = airports.find(a => a.code === profile.locationAirportCode), destination = airports.find(a => a.code === destinationCode);
@@ -37,6 +66,7 @@ export class Engine {
             const mission: Mission = { id: `RP-${String(sequence).padStart(3, '0')}`, origin, destination, distanceKm: km, type: 'reposition', category: 'reposition', passengers: 0, cargoKg: 0,
                 payCents: 0, costCents: 0, loadKg: 0, totalKg: 0, runtime: newRuntime(), status: 'accepted', rules: settings, acceptedAt: Date.now(), departureAt: null, arrivalAt: null, finishedAt: null };
             Object.assign(mission, quote(mission, settings), { fleet: fleetAssignment(this.store.db) });
+            if (clock) { mission.timeBasis = clock.basis; if (clock.basis === 'simulator') mission.acceptedSimulatorAt = clock.at!; }
             const error = loadError(mission, settings);
             if (error) throw Error(error);
             this.store.save(mission);
@@ -66,10 +96,12 @@ export class Engine {
         }
         if (t.fuelKg !== null && s.emptyKg + s.pilotKg + m.loadKg + t.fuelKg > s.maxTakeoffKg)
             throw Error('Combustível observado excede o peso máximo com este transporte. Ajuste manualmente no simulador.');
+        const departureAt = missionTime(m, t);
+        if (departureAt === null) throw Error('Aguarde o relógio do X-Plane antes de iniciar.');
         m.runtime.started = true;
         observeAirportWait(m, t);
         if (m.airportWait) m.airportWait.departureOriginSeconds = m.airportWait.originSeconds;
-        m.departureAt = t.at;
+        m.departureAt = departureAt;
         m.runtime.previous = t;
         m.runtime.anchor = t;
         this.store.save(m);
@@ -95,7 +127,7 @@ export class Engine {
             if (!connected || !valid(t,now,m.rules!.staleMs) || !airportPhase(m,t) || m.runtime.needsResume) throw Error('Registre a espera parado na origem ou no destino, com telemetria válida e missão revalidada.');
             if (m.airportWait?.active) return;
             const wait = m.airportWait ?? { active:false,reason,originSeconds:0,destinationSeconds:0,departureOriginSeconds:null,previousAt:null,previousPhase:null };
-            Object.assign(wait,{ active:true,reason,previousAt:t.at,previousPhase:airportPhase(m,t) });
+            Object.assign(wait,{ active:true,reason,previousAt:t.at,previousSimulatorAt:t.simulatorAt ?? null,previousPhase:airportPhase(m,t) });
             m.airportWait=wait;
             m.runtime.parkedSeconds=0;
             this.store.save(m);
@@ -103,6 +135,7 @@ export class Engine {
         });
     }
     suspend() {
+        this.locationObservation = null;
         const m=this.store.active(); if (!m) return;
         const waitChanged=resetAirportObservation(m), r=m.runtime;
         if (!r.started || (!r.previous && r.takeoffSeconds===0 && r.parkedSeconds===0)) { if(waitChanged)this.store.save(m);return; }
@@ -154,6 +187,7 @@ export class Engine {
         });
     }
     ingest(t: Telemetry, connected = true, now = Date.now()) {
+        this.observeLocation(t, connected, now);
         const m = this.store.active();
         if (!m)
             return;
@@ -192,15 +226,16 @@ export class Engine {
         else
             r.takeoffSeconds = 0;
         observeQuality(m, p, t, dt);
-        const parked = !m.airportWait?.active && t.onGround && t.speedMps * 1.943844492 < 2 && distance(t, m.destination) <= s.proximityKm;
-        const previousParked = p?.onGround && p.speedMps !== null && p.speedMps * 1.943844492 < 2 && p.lat !== null && p.lon !== null && distance({ lat: p.lat, lon: p.lon }, m.destination) <= s.proximityKm;
+        const flightAt = missionTime(m, t);
+        const parked = flightAt !== null && !m.airportWait?.active && t.onGround && t.speedMps * 1.943844492 < 2 && distance(t, m.destination) <= s.proximityKm;
+        const previousParked = missionTime(m,p) !== null && p?.onGround && p.speedMps !== null && p.speedMps * 1.943844492 < 2 && p.lat !== null && p.lon !== null && distance({ lat: p.lat, lon: p.lon }, m.destination) <= s.proximityKm;
         r.parkedSeconds = parked && r.tookOff && r.airSeconds >= 10 ? (previousParked ? r.parkedSeconds + dt : 0) : 0;
         r.previous = t;
         r.anchor = t;
         if (!r.review && r.parkedSeconds >= 15)
-            this.store.settle(m, false, t.at);
+            this.store.settle(m, false, t.at, flightAt);
         else
             this.store.save(m);
     }
-    cancel(now = Date.now()) { this.store.settle(this.required(), true, now); }
+    cancel(now = Date.now(), simulatorAt?: number | null) { const m = this.required(); this.store.settle(m, true, now, simulatorAt ?? missionTime(m, m.runtime.anchor)); }
 }

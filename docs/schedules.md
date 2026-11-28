@@ -4,15 +4,19 @@ Os cartões de contrato mostram **saída prevista** e **chegada prevista**, com 
 
 ## Programação e embarque antecipado
 
-O aplicativo oferece uma saída futura, com pelo menos 15 minutos de preparação, em janelas de 15 minutos com pequenos intervalos entre ofertas. O tempo planejado usa 180 km/h no perfil de até quatro assentos ou 280 km/h no perfil maior, mais 15 minutos de margem operacional. São regras de planejamento do jogo.
+O aplicativo oferece uma saída futura em janelas de 15 minutos com pequenos intervalos entre ofertas. Nas ofertas avulsas, a janela considera também a validade da categoria, de 45 a 180 minutos, dando tempo para o jogador escolher um contrato. O tempo planejado usa 180 km/h no perfil de até quatro assentos ou 280 km/h no perfil maior, mais 15 minutos de margem operacional. São regras de planejamento do jogo.
 
-Antes de aceitar, os horários acompanham as próximas janelas disponíveis. O aceite fixa a programação, a tolerância e os valores de multa. Contratos com várias etapas reservam a programação de todos os trechos, com 15 minutos de intervalo entre chegada e próxima saída. O novo período de demanda, uma alteração de configuração ou reiniciar o backend não refaz os horários de contratos aceitos.
+Nas ofertas avulsas, a programação e o prazo de aceite ficam fixos desde a publicação. A oferta expira no prazo ou na saída prevista, o que ocorrer primeiro, e é substituída automaticamente por outra. Recarregar a página ou reiniciar o backend não adia esse limite. Os valores econômicos e regras são confirmados no aceite. As ofertas de sequências acompanham próximas janelas enquanto não aceitas; o aceite reserva a programação de todos os trechos, com 15 minutos de intervalo entre chegada e próxima saída. O novo período de demanda, uma alteração de configuração ou reiniciar o backend não refaz os horários de contratos aceitos. Consulte as [regras de expiração e renovação](../README.md#expiração-e-renovação-automática).
 
 O embarque pode ocorrer **antes da saída prevista**, desde que a missão esteja aceita, a aeronave esteja parada no solo da origem e a telemetria seja válida, como nas regras existentes. Não é necessário esperar o horário para embarcar ou validar a origem. Antecipação não gera multa.
 
 A **saída real** é o instante de **Validar origem e iniciar**. A **chegada real** é a amostra que confirma os 15 segundos válidos de estacionamento no destino. Não são horários estimados a partir da distância, nem a saída é o instante de aceitar ou embarcar. Missões canceladas não registram chegada.
 
-Os horários usam o relógio do backend do BM Air, exibidos no fuso local do navegador. Em Demo, usam o relógio virtual da reprodução. Não usam a hora interna ajustável do X-Plane. A programação continua avançando no relógio durante pausa, desconexão ou backend desligado; esses intervalos não são inventados como espera aeroportuária.
+Em novos contratos da carreira, os horários usam a **hora local ajustável do X-Plane**, lida de `sim/time/local_time_sec` e `sim/time/local_date_days`. Programação, saída, chegada e multas seguem o mesmo relógio do jogo, inclusive nas conexões com várias etapas. A interface mostra hora com segundos e dia/mês, identificados como **X-Plane**, independentemente do fuso do navegador. Os datarefs não fornecem ano: um ano de referência é usado somente na representação interna, sem ser mostrado ao jogador. A passagem por meia-noite e pela virada do ano conserva a ordem dos horários do voo.
+
+É necessário conectar o simulador e obter uma leitura atual do relógio antes de aceitar um novo contrato, sequência ou reposicionamento. Sem essa leitura, as ofertas não mostram horários do computador como substitutos. Se a leitura faltar durante um voo, a chegada aguarda novos dados do relógio; a telemetria de voo e as horas observadas continuam funcionando. Durante desconexão, a estimativa de atraso fica na última hora conhecida do jogo. Ao reconectar, usa a hora atual lida do simulador, sem estimar o intervalo ausente. Alterar manualmente a hora ou data no X-Plane também altera a comparação com os limites já contratados; a programação não é refeita.
+
+Pausar o jogo não gera atraso pela passagem de tempo real. A idade das amostras, os 15 segundos de estacionamento, a decolagem e os custos por tempo observado continuam usando os intervalos reais entre leituras válidas. Em Demo, os horários seguem o relógio virtual da reprodução. Contratos já aceitos e históricos mantêm o relógio anterior, identificado na tela, pois a hora passada do jogo não foi gravada e não pode ser recuperada com segurança.
 
 ## Tolerância de 30 minutos
 
@@ -49,7 +53,7 @@ Em **Meu voo → Horários e pontualidade**:
 3. Mantenha a conexão com telemetria válida. A velocidade precisa ser inferior a dois nós, sem pausa ou replay e dentro do raio do aeroporto.
 4. Use **Encerrar espera aeroportuária** quando estiver liberado. Ao movimentar a aeronave ou sair da área permitida, a espera termina automaticamente.
 
-O motivo é informado pelo jogador; o tempo é conferido pelas amostras recebidas. Não há crédito de minutos digitados pelo navegador, registros retroativos, amostras duplicadas, tempo em voo, espera longe do aeroporto ou intervalos perdidos. Se a conexão cair ou o backend reiniciar, os segundos já registrados são preservados e o intervalo sem observação não é somado.
+O motivo é informado pelo jogador; o tempo é conferido pelas amostras recebidas. Nos novos voos da carreira, o crédito usa os segundos avançados no relógio do jogo entre leituras consecutivas válidas, acompanhando também a aceleração do simulador. Não há crédito de minutos digitados pelo navegador, registros retroativos, amostras duplicadas, tempo em voo, espera longe do aeroporto ou intervalos perdidos. Se a conexão cair ou o backend reiniciar, os segundos já registrados são preservados e o intervalo sem observação não é somado. Demo e contratos antigos mantêm sua base de tempo anterior.
 
 A espera pode começar antes do embarque e continuar enquanto aguarda liberação na origem. No destino, uma espera ativa suspende a validação de estacionamento para evitar concluir a missão antes de conseguir a posição. Após encerrá-la, cumpra os 15 segundos normais para registrar a chegada real.
 

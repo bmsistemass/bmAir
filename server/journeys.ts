@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { airports } from '../shared/airports.js';
 import { careerView } from '../shared/career.js';
-import { distance, newRuntime, type Mission, type Settings } from '../shared/model.js';
+import { distance, newRuntime, type Mission, type Settings, type ScheduleClock } from '../shared/model.js';
 import type { Journey, JourneyOffer } from '../shared/operations.js';
 import { readCareer } from './career.js';
 import { fleetAssignment } from './fleet.js';
@@ -16,7 +16,7 @@ export function activeJourney(db: DatabaseSync) { return journeys(db).find(j => 
 function saveJourney(db: DatabaseSync, journey: Journey) {
     db.prepare('INSERT INTO journeys VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,body=excluded.body').run(journey.id, journey.status, JSON.stringify(journey));
 }
-export function journeyOffers(db: DatabaseSync, at = Date.now()): JourneyOffer[] {
+export function journeyOffers(db: DatabaseSync, at = Date.now(), clock?: ScheduleClock): JourneyOffer[] {
     const profile = readCareer(db), origin = airports.find(a => a.code === profile.locationAirportCode) ?? airports[0];
     const settings = JSON.parse(db.prepare('SELECT body FROM config WHERE id=1').get()!.body as string) as Settings;
     const payload = settings.maxTakeoffKg - settings.emptyKg - settings.pilotKg - settings.plannedFuelKg;
@@ -35,7 +35,7 @@ export function journeyOffers(db: DatabaseSync, at = Date.now()): JourneyOffer[]
         }
         const type = passengers > 0 && (i % 2 === 0 || cargo < 1) ? 'passengers' as const : 'cargo' as const;
         const quantity = type === 'passengers' ? passengers : cargo;
-        const schedules=route.slice(0,-1).map((origin,index)=>createSchedule({id:`${nextId}-L${index+1}`,distanceKm:distance(origin,route[index+1])},settings,at));
+        const schedules=clock?.at === null ? [] : route.slice(0,-1).map((origin,index)=>createSchedule({id:`${nextId}-L${index+1}`,distanceKm:distance(origin,route[index+1])},settings,clock?.at ?? at,clock?.basis));
         for(let index=1;index<schedules.length;index++) {
             schedules[index].departureAt=schedules[index-1].arrivalAt+15*60*1000;
             schedules[index].arrivalAt=schedules[index].departureAt+schedules[index].durationSeconds*1000;
@@ -43,12 +43,13 @@ export function journeyOffers(db: DatabaseSync, at = Date.now()): JourneyOffer[]
         return quantity >= 1 ? [{ id: `${route.map(a => a.code).join('-')}-${type}`, airports: route, type, quantity, schedules }] : [];
     });
 }
-export function startJourney(db: DatabaseSync, offerId: string, quote: (mission: Mission, settings: Settings, at?: number) => Mission, now = Date.now()): Journey {
+export function startJourney(db: DatabaseSync, offerId: string, quote: (mission: Mission, settings: Settings, at?: number, clock?: ScheduleClock) => Mission, now = Date.now(), clock?: ScheduleClock): Journey {
+    if (clock?.at === null) throw Error('Conecte ao X-Plane e aguarde o relógio do simulador antes de aceitar a sequência.');
     const profile = careerView(readCareer(db));
     if (!profile.baseAirportCode || !profile.locationAirportCode) throw Error('Defina a base e confirme a localização para aceitar uma sequência.');
     if (profile.level < 2 || profile.reputation < 45) throw Error('Contratos com etapas exigem nível 2 e reputação 45.');
     if (activeJourney(db)) throw Error('Já existe um contrato com etapas em andamento.');
-    const offer = journeyOffers(db,now).find(o => o.id === offerId);
+    const offer = journeyOffers(db,now,clock).find(o => o.id === offerId);
     if (!offer) throw Error('Sequência indisponível; atualize as ofertas do aeroporto atual.');
     const settings = JSON.parse(db.prepare('SELECT body FROM config WHERE id=1').get()!.body as string) as Settings;
     const assignment = fleetAssignment(db);
@@ -60,7 +61,8 @@ export function startJourney(db: DatabaseSync, offerId: string, quote: (mission:
         const mission = quote({ id: `${id}-L${i+1}`, journeyId: id, journeyLeg: i, origin, destination, distanceKm: distance(origin,destination), type: offer.type,
             category: offer.type === 'passengers' ? 'air_taxi' : 'light_cargo', passengers: offer.type === 'passengers' ? offer.quantity : 0, cargoKg: offer.type === 'cargo' ? offer.quantity : 0,
             fleet: { ...assignment }, runtime: newRuntime(), status: i===0?'accepted':'available', rules: { ...settings }, acceptedAt: now,
-            departureAt: null, arrivalAt: null, finishedAt: null, payCents: 0, costCents: 0, loadKg: 0, totalKg: 0 }, settings, now);
+            timeBasis: clock?.basis, acceptedSimulatorAt: clock?.basis === 'simulator' ? clock.at! : undefined,
+            departureAt: null, arrivalAt: null, finishedAt: null, payCents: 0, costCents: 0, loadKg: 0, totalKg: 0 }, settings, now, clock);
         mission.schedule = offer.schedules?.[i] ?? mission.schedule ?? createSchedule(mission,settings,now);
         if (nextDeparture !== null) { mission.schedule.departureAt=nextDeparture;mission.schedule.arrivalAt=nextDeparture+mission.schedule.durationSeconds*1000; }
         nextDeparture=mission.schedule.arrivalAt+15*60*1000;

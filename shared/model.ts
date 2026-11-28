@@ -3,6 +3,8 @@ import type { CareerView, MissionCategory, MissionTerms } from './career.js';
 import type { FleetAssignment, FlightEvaluation, OperationsView, QualityRuntime } from './operations.js';
 import type { AirportWait, MissionSchedule, Punctuality } from './schedule.js';
 export type Mode = 'career' | 'demo';
+export type TimeBasis = 'system' | 'simulator' | 'demo';
+export interface ScheduleClock { at: number | null; basis: TimeBasis }
 export interface Airport {
     code: string;
     name: string;
@@ -36,6 +38,7 @@ export interface Settings {
 export const defaults: Settings = { host: '127.0.0.1', port: 8086, initialBalance: 5000, fixedPay: 180, perKm: 2.5, perPassenger: 90, perCargoKg: 2, hourlyCost: 220,
     proximityKm: 2, staleMs: 2500, maxSpeedMps: 100, pilotKg: 80, passengerKg: 85, baggageKg: 10, seats: 4, emptyKg: 780.63, maxTakeoffKg: 1160.3, plannedFuelKg: 100, maxFuelKg: 158.76, maxCargoKg: 90 };
 export interface Telemetry {
+    simulatorAt?: number | null;
     verticalSpeedMps?: number | null;
     normalG?: number | null;
     aircraftPath?: string | null;
@@ -71,8 +74,19 @@ export interface Runtime {
     anchor: Telemetry | null;
     previous: Telemetry | null;
 }
-export type Status = 'available' | 'accepted' | 'in_progress' | 'completed' | 'cancelled';
+export type Status = 'available' | 'accepted' | 'in_progress' | 'completed' | 'cancelled' | 'expired';
+export interface ContractOffer {
+    publishedAt: number;
+    validUntil: number;
+    expiresAt: number;
+    timeBasis: TimeBasis;
+    expiredAt?: number;
+    expiryReason?: 'validity' | 'departure' | 'renewed';
+}
 export interface Mission {
+    offer?: ContractOffer;
+    timeBasis?: TimeBasis;
+    acceptedSimulatorAt?: number;
     schedule?: MissionSchedule;
     airportWait?: AirportWait;
     punctuality?: Punctuality;
@@ -116,6 +130,8 @@ export interface FlightTime {
     lastUpdate: number | null;
 }
 export interface State {
+    contractMarket?: { error: string | null };
+    simulatorNow?: number | null;
     now: number;
     operations: OperationsView;
     career: CareerView;
@@ -144,4 +160,4 @@ export function distance(a: {
     lon: number;
 }) { const r = Math.PI / 180, dlat = (b.lat - a.lat) * r, dlon = (b.lon - a.lon) * r; const h = Math.sin(dlat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dlon / 2) ** 2; return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h))); }
 export const money = (cents: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100);
-export const statusLabel: Record<Status, string> = { available: 'Disponível', accepted: 'Aceita', in_progress: 'Em andamento', completed: 'Concluída', cancelled: 'Cancelada' };
+export const statusLabel: Record<Status, string> = { available: 'Disponível', accepted: 'Aceita', in_progress: 'Em andamento', completed: 'Concluída', cancelled: 'Cancelada', expired: 'Oferta expirada' };

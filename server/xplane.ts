@@ -1,5 +1,7 @@
 import type { Connection, Settings, Telemetry } from '../shared/model.js';
-export const DATAREFS = { verticalSpeedMps: 'sim/flightmodel/position/local_vy', normalG: 'sim/flightmodel/forces/g_nrml', lat: 'sim/flightmodel/position/latitude', lon: 'sim/flightmodel/position/longitude', speedMps: 'sim/flightmodel/position/groundspeed', onGround: 'sim/flightmodel/failures/onground_any', paused: 'sim/time/paused', fuelKg: 'sim/flightmodel/weight/m_fuel_total', replay: 'sim/time/is_in_replay', aircraftPath: 'sim/aircraft/view/acf_relative_path' } as const;
+import { simulatorTimestamp } from '../shared/sim-time.js';
+export const DATAREFS = { verticalSpeedMps: 'sim/flightmodel/position/local_vy', normalG: 'sim/flightmodel/forces/g_nrml', lat: 'sim/flightmodel/position/latitude', lon: 'sim/flightmodel/position/longitude', speedMps: 'sim/flightmodel/position/groundspeed', onGround: 'sim/flightmodel/failures/onground_any', paused: 'sim/time/paused', fuelKg: 'sim/flightmodel/weight/m_fuel_total', replay: 'sim/time/is_in_replay', aircraftPath: 'sim/aircraft/view/acf_relative_path', localTimeSeconds: 'sim/time/local_time_sec', localDateDays: 'sim/time/local_date_days' } as const;
+const optionalDatarefs = ['verticalSpeedMps', 'normalG', 'localTimeSeconds', 'localDateDays'];
 export const emptyConnection = (): Connection => ({ connected: false, lastUpdate: null, error: null, version: null, api: null, unavailable: Object.keys(DATAREFS), ids: {}, capabilities: null });
 class HttpError extends Error {
     constructor(public status: number, message: string) { super(message); }
@@ -43,7 +45,7 @@ export class XPlane {
                     connection.ids[key] = ref.id;
             }
             catch (e) {
-                if (['verticalSpeedMps','normalG'].includes(key)) continue;
+                if (optionalDatarefs.includes(key)) continue;
                 if (!(e instanceof HttpError) || e.status !== 404)
                     throw e;
             }
@@ -58,7 +60,7 @@ export class XPlane {
         const connection = this.connection, at = Date.now(), api = connection.api;
         const entries = Object.entries(connection.ids);
         const results = await Promise.allSettled(entries.map(async ([key, id]) => { const r = await this.get(`/api/${api}/datarefs/${id}/value`); return [key, r.data] as const; }));
-        const failed = results.find((r,i) => r.status === 'rejected' && !['verticalSpeedMps','normalG'].includes(entries[i][0]));
+        const failed = results.find((r,i) => r.status === 'rejected' && !optionalDatarefs.includes(entries[i][0]));
         if (failed?.status === 'rejected')
             throw failed.reason;
         const values: Record<string, number | null> = {};
@@ -74,7 +76,8 @@ export class XPlane {
             }
         const binary = (key: string) => values[key] === 0 ? false : values[key] === 1 ? true : null;
         const t: Telemetry = { verticalSpeedMps: values.verticalSpeedMps ?? null, normalG: values.normalG ?? null, aircraftPath, at, lat: values.lat ?? null, lon: values.lon ?? null, speedMps: values.speedMps ?? null, onGround: binary('onGround'), paused: binary('paused'), fuelKg: values.fuelKg ?? null, replay: binary('replay') };
-        connection.unavailable = Object.keys(DATAREFS).filter(k => t[k as keyof Telemetry] === null);
+        t.simulatorAt = simulatorTimestamp(values.localDateDays, values.localTimeSeconds);
+        connection.unavailable = Object.keys(DATAREFS).filter(k => k === 'localTimeSeconds' || k === 'localDateDays' ? values[k] == null || t.simulatorAt === null : t[k as keyof Telemetry] === null);
         return t;
     }
     start() {

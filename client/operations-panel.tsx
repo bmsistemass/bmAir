@@ -14,7 +14,7 @@ export function OperationsPanel(props: Props) {
 export function JourneysPanel({ state, busy, act, goToFlight }: Props) {
     const active = state.operations.journeys.find(j=>j.status==='active');
     const blocked = busy || !!state.active || occupied(state);
-    const eligible = !!state.career.baseAirportCode && !!state.career.locationAirportCode && state.career.level>=2 && state.career.reputation>=45;
+    const eligible = !!state.career.baseAirportCode && !!state.career.locationAirportCode && state.career.level>=2 && state.career.reputation>=45 && (state.mode!=='career'||state.simulatorNow!=null);
     return <div className="career-content">
         <section className="card"><h2>Contratos com conexões</h2><p>Complete dois ou três trechos, com embarque e desembarque em cada parada. Cada etapa paga sua tarifa; concluir a sequência rende mais 15% das tarifas contratadas.</p><p className="muted">Requer base definida, localização confirmada, nível 2 e reputação 45. A aeronave fica reservada até concluir ou cancelar. As tarifas de todas as etapas são fixadas no aceite.</p></section>
         {active&&<section className="card"><div className="section-head"><h2>{active.id} · Em andamento</h2><span className="badge">ETAPA {active.currentLeg+1}/{active.legs.length}</span></div><ol className="journey-legs">{active.legs.map((leg,i)=><li key={leg.id}><strong>{i+1}. {leg.origin.code} → {leg.destination.code}</strong><span>{leg.status==='completed'?'Concluída':i===active.currentLeg?'Etapa atual':'Próxima parada'} · {money(leg.payCents)}</span><PlannedTimes mission={leg}/></li>)}</ol><p>Bônus ao concluir tudo: <strong>{money(active.bonusCents)}</strong></p>
