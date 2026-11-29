@@ -42,8 +42,9 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
         if (iterator)
             throw Error('Uma reprodução já está em execução.');
         const m = stores.demo.active();
-        if (!m?.runtime.started || m.runtime.needsResume)
-            throw Error('Inicie ou retome a missão antes de reproduzir.');
+        const automaticDeparture = m?.type === 'passengers' && stores.demo.manifest(m.id)?.status === 'boarded';
+        if (!m || (!m.runtime.started && !automaticDeparture) || m.runtime.needsResume)
+            throw Error('Registre o embarque ou inicie a missão antes de reproduzir; retome se houver reinício.');
         if (m.runtime.tookOff)
             throw Error('Reprodução começa na origem; cancele e escolha outro contrato para novo cenário.');
         virtualNow = Math.max(virtualNow, Date.now());

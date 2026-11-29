@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Mission, Settings } from '../shared/model.js';
 import { aircraftCatalog, maintenanceDue, maintenancePrice, profileKeys, rentalHourlyPrice, type AircraftModel, type FleetAircraft, type FleetAssignment } from '../shared/operations.js';
 import { careerView } from '../shared/career.js';
+import { flightTimeCost } from '../shared/flight-costs.js';
 import { readCareer, saveCareer } from './career.js';
 
 export function fleetAircraft(db: DatabaseSync): FleetAircraft[] {
@@ -84,7 +85,7 @@ export function serviceAircraft(db: DatabaseSync) {
 export function fleetAssignment(db: DatabaseSync): FleetAssignment {
     const aircraft = selectedAircraft(db);
     if (maintenanceDue(aircraft)) throw Error('A aeronave precisa de manutenção antes do próximo voo.');
-    return { aircraftId: aircraft.id, model: aircraft.model, rentalHourlyCents: rentalHourlyPrice(aircraft),
+    return { aircraftId: aircraft.id, model: aircraft.model, ownership: aircraft.ownership, rentalHourlyCents: rentalHourlyPrice(aircraft),
         usageAtAccept: aircraft.totalSeconds, requireIdentity: aircraft.id !== 'starter-c172' };
 }
 export function recordFleetUsage(db: DatabaseSync, mission: Mission) {
@@ -98,7 +99,7 @@ export function recordFleetUsage(db: DatabaseSync, mission: Mission) {
     else if (mission.runtime.started) aircraft.locationAirportCode = null;
     saveAircraft(db, aircraft);
     db.prepare('INSERT INTO fleet_usage VALUES(?,?)').run(mission.id, mission.runtime.airSeconds);
-    return Math.round(mission.runtime.airSeconds / 3600 * mission.fleet.rentalHourlyCents);
+    return flightTimeCost(mission.runtime.airSeconds, mission.fleet.rentalHourlyCents);
 }
 export function addFleetSeconds(db: DatabaseSync, seconds: number) {
     const aircraft = selectedAircraft(db);

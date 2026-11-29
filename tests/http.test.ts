@@ -267,6 +267,28 @@ test('mercado renova em segundo plano sem navegador; API rejeita vencidos e reno
     } finally {app.close();context.mock.timers.reset();rmSync(dir,{recursive:true});}
 });
 
+test('HTTP: reprodução após embarque valida automaticamente a saída sem chamar start', async context => {
+    context.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000000 });
+    const dir = mkdtempSync(join(tmpdir(), 'bm-auto-start-http-')), app = createApp(dir, { pluginTransport: false });
+    try {
+        assert.equal((await request(app, '/api/demo/accept', 'POST', { id: 'CE-001' })).status, 200);
+        assert.equal((await request(app, '/api/demo/run', 'POST', { scenario: 'normal' })).status, 400);
+        assert.equal((await request(app, '/api/demo/connect', 'POST')).status, 200);
+        assert.equal((await request(app, '/api/demo/board', 'POST', { missionId: 'CE-001' })).status, 200);
+        assert.equal(app.state('demo').active!.runtime.started, false);
+        assert.equal((await request(app, '/api/demo/run', 'POST', { scenario: 'normal' })).status, 200);
+        for (let i = 0; i < 10; i++) context.mock.timers.tick(8);
+        const state = (await request(app, '/api/demo/state')).data;
+        assert.equal(state.active.runtime.started, true);
+        assert.equal(state.active.runtime.tookOff, true);
+        assert.equal(state.active.status, 'in_progress');
+        assert.ok(state.active.departureAt > state.active.acceptedAt);
+        assert.equal(state.boarding.manifest.status, 'boarded');
+        assert.equal(app.state('career').active, null);
+        assert.equal(app.state('career').flightTime.totalSeconds, 0);
+    } finally { app.close(); context.mock.timers.reset(); rmSync(dir, { recursive: true }); }
+});
+
 test('HTTP de embarque: demo isolada, bloqueio de início e cancelamento no solo', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bm-passenger-http-')), app = createApp(dir, { pluginTransport: false });
     try {

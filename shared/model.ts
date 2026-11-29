@@ -62,6 +62,7 @@ export interface Connection {
     capabilities: unknown;
 }
 export interface Runtime {
+    departureBlockReason?: string;
     quality?: QualityRuntime;
     started: boolean;
     tookOff: boolean;

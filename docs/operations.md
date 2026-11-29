@@ -7,7 +7,7 @@ As etapas 4–8 estão implementadas no menu **Operação**, que tem as áreas *
 As ofertas de conexões saem do aeroporto atual e incluem dois ou três trechos de até 450 km cada. Exigem base definida, localização confirmada, nível 2 e reputação 45. O transporte varia entre passageiros e carga, dentro da capacidade do perfil.
 
 1. Em **Operação → Conexões**, aceite uma sequência.
-2. Em **Meu voo**, prepare a carga ou embarque os passageiros, valide a origem, decole e cumpra as condições normais de chegada.
+2. Em **Meu voo**, prepare a carga e valide a origem manualmente, ou embarque os passageiros e comece o táxi para validar a saída automaticamente. Depois, decole e cumpra as condições normais de chegada.
 3. Após a chegada validada, desembarque se houver passageiros. A tarifa da etapa é paga pelo fluxo normal.
 4. Em **Conexões**, use **Preparar próxima etapa**. O novo manifesto deve ser embarcado novamente na parada.
 5. Ao concluir a última etapa, receba um bônus de **15% da soma das tarifas contratadas**. O extrato identifica o bônus da sequência separadamente.
@@ -38,6 +38,12 @@ Em **Operação → Aluguel de aeronaves**, compare os seis modelos, alugue e de
 A tarifa por hora fica salva no exemplar ao contratar o aluguel. Alterações futuras no catálogo não mudam essa tarifa; cada missão também mantém a tarifa fixada no aceite. Aluguéis de versões anteriores recebem os termos atuais na primeira atualização, sem nova taxa ou cobrança retroativa. A frota exibe a tarifa contratada, inclusive quando a aeronave está em uso.
 
 Todos os preços são regras fictícias de jogo. A taxa de aluguel não é reembolsável. O adicional por hora é lançado ao concluir ou cancelar uma missão, inclusive reposicionamento, usando apenas o tempo de voo observado dessa missão. Voos livres aumentam as horas e o desgaste, sem gerar cobrança automática de aluguel por missão.
+
+Em **Meu voo → Custos do voo**, o BM Air mostra o modelo e se ele é próprio ou alugado, as horas observadas da missão, a tarifa de operação, a tarifa contratada de aluguel, as multas, a despesa total e o resultado líquido. Durante o voo, os valores são estimativas atualizadas; após concluir ou cancelar, o detalhamento usa os lançamentos efetivamente registrados no extrato. O **Histórico** também apresenta a aeronave, as horas em formato decimal e os componentes da despesa. A taxa inicial de contratação fica no extrato de frota e não volta a ser cobrada por voo.
+
+O cálculo é **operação por hora × horas observadas + aluguel por hora × horas observadas + multas**. Cada parcela é arredondada em centavos antes da soma, tanto na estimativa quanto no fechamento. Por exemplo, 1,5 h no C172 alugado gera R$ 330 de operação + R$ 97,50 de aluguel = **R$ 427,50 de custo do voo**, sem multa. Para aeronave própria, a parcela de aluguel é zero. A cobrança também vale em cancelamentos e reposicionamentos, sem contar novamente as horas que já entraram no total da aeronave.
+
+O detalhamento permanece disponível após devolver a aeronave ou reiniciar o BM Air. Voos antigos sem lançamentos discriminados mantêm o total salvo e informam a indisponibilidade do detalhamento, sem recalcular ou debitar valores retroativos.
 
 Para comprar ou alugar, defina a base e confirme a localização. A aeronave é entregue no aeroporto atual e deve ser selecionada na frota. A troca exige que ela esteja no mesmo aeroporto da operação; uma aeronave que ficou em outra cidade continua lá. A seleção carrega o perfil próprio daquele exemplar, conservando as configurações econômicas e de conexão. O perfil inicial do C172 continua personalizável.
 

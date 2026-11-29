@@ -80,32 +80,58 @@ export class Engine {
         if (nearby.km > this.store.settings().proximityKm) throw Error('A aeronave precisa estar próxima de um aeroporto da malha.');
         this.store.confirmLocation(nearby.airport.code);
     }
-    start(t: Telemetry | null, connected: boolean, now = Date.now()) {
-        const m = this.required(), s = m.rules!;
+    private startReason(m: Mission, t: Telemetry | null, connected: boolean, now: number): string | null {
+        const s = m.rules!;
         const manifest = this.store.manifest(m.id);
-        if (m.type === 'passengers' && (!manifest || (manifest.required && manifest.status !== 'boarded'))) throw Error('Registre o embarque dos passageiros antes de iniciar a missão.');
+        if (m.type === 'passengers' && (!manifest || (manifest.required && manifest.status !== 'boarded'))) return 'Registre o embarque dos passageiros antes de iniciar a missão.';
         if (m.runtime.started)
-            throw Error('A missão já foi iniciada.');
+            return 'A missão já foi iniciada.';
         if (!connected || !valid(t, now, s.staleMs))
-            throw Error('Aguarde telemetria válida, sem pausa, antes de iniciar.');
+            return 'Aguarde telemetria válida, sem pausa, antes de iniciar.';
         if (!t.onGround || distance(t, m.origin) > s.proximityKm)
-            throw Error('Inicie no solo, próximo da origem.');
+            return 'Inicie no solo, próximo da origem.';
         if (m.fleet?.requireIdentity) {
             const expected = aircraftCatalog[m.fleet.model];
-            if (!t.aircraftPath || !t.aircraftPath.endsWith(expected.pathSuffix)) throw Error(`Carregue ${expected.name} no simulador e aguarde a identificação da aeronave.`);
+            if (!t.aircraftPath || !t.aircraftPath.endsWith(expected.pathSuffix)) return `Carregue ${expected.name} no simulador e aguarde a identificação da aeronave.`;
         }
         if (t.fuelKg !== null && s.emptyKg + s.pilotKg + m.loadKg + t.fuelKg > s.maxTakeoffKg)
-            throw Error('Combustível observado excede o peso máximo com este transporte. Ajuste manualmente no simulador.');
-        const departureAt = missionTime(m, t);
-        if (departureAt === null) throw Error('Aguarde o relógio do X-Plane antes de iniciar.');
-        m.runtime.started = true;
-        observeAirportWait(m, t);
-        if (m.airportWait) m.airportWait.departureOriginSeconds = m.airportWait.originSeconds;
-        m.departureAt = departureAt;
-        m.runtime.previous = t;
-        m.runtime.anchor = t;
-        this.store.save(m);
-        this.store.event(m.id, 'Início no solo da origem validado.');
+            return 'Combustível observado excede o peso máximo com este transporte. Ajuste manualmente no simulador.';
+        if (missionTime(m, t) === null) return 'Aguarde o relógio do X-Plane antes de iniciar.';
+        return null;
+    }
+    private begin(m: Mission, t: Telemetry, automatic = false) {
+        this.store.transaction(() => {
+            m.runtime.started = true;
+            delete m.runtime.departureBlockReason;
+            observeAirportWait(m, t);
+            if (m.airportWait) m.airportWait.departureOriginSeconds = m.airportWait.originSeconds;
+            m.departureAt = missionTime(m, t);
+            m.runtime.previous = t;
+            m.runtime.anchor = t;
+            this.store.save(m);
+            this.store.event(m.id, automatic
+                ? 'Saída automática validada: embarque confirmado e movimento a partir de 2 nós no solo da origem.'
+                : 'Início no solo da origem validado.');
+        });
+    }
+    start(t: Telemetry | null, connected: boolean, now = Date.now()) {
+        const m = this.required(), reason = this.startReason(m, t, connected, now);
+        if (reason) throw Error(reason);
+        this.begin(m, t!);
+    }
+    private observeDeparture(m: Mission, t: Telemetry, now: number) {
+        // O embarque validado habilita a saída; ainda é necessário observar o solo da origem.
+        const manifest = this.store.manifest(m.id);
+        if (m.type !== 'passengers' || manifest?.status !== 'boarded' ||
+            (manifest.boardedAt !== null && t.at < manifest.boardedAt)) return;
+        const reason = this.startReason(m, t, true, now);
+        if (m.runtime.departureBlockReason !== (reason ?? undefined)) {
+            if (reason) m.runtime.departureBlockReason = reason;
+            else delete m.runtime.departureBlockReason;
+            this.store.save(m);
+            if (reason) this.store.event(m.id, `Saída automática aguardando validação: ${reason}`);
+        }
+        if (!reason && t.speedMps! * 1.943844492 >= 2) this.begin(m, t, true);
     }
     required() { const m = this.store.active(); if (!m)
         throw Error('Nenhuma missão ativa.'); return m; }
@@ -203,7 +229,11 @@ export class Engine {
         const wasWaiting=m.airportWait?.active;
         const waitChanged=observeAirportWait(m,t);
         if (wasWaiting && !m.airportWait?.active) this.store.event(m.id,'Espera aeroportuária encerrada ao movimentar a aeronave ou sair da área permitida.');
-        if (!r.started) { if(waitChanged)this.store.save(m);return; }
+        if (!r.started) {
+            if (waitChanged) this.store.save(m);
+            this.observeDeparture(m, t, now);
+            return;
+        }
         this.checkJump(m, t);
         const p = r.previous;
         const dt = p && (t.at > p.at) && (t.at - p.at <= s.staleMs) ? (t.at - p.at) / 1000 : 0;

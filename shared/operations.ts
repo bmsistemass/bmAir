@@ -24,7 +24,7 @@ export interface FleetAircraft {
     rentalTerms?: { feeCents: number; hourlyCents: number };
 }
 export interface FleetView { aircraft: FleetAircraft[]; activeId: string; maintenanceDue: boolean; maintenanceCents: number }
-export interface FleetAssignment { aircraftId: string; model: AircraftModel; rentalHourlyCents: number; usageAtAccept: number; requireIdentity: boolean }
+export interface FleetAssignment { aircraftId: string; model: AircraftModel; ownership?: 'owned' | 'rented'; rentalHourlyCents: number; usageAtAccept: number; requireIdentity: boolean }
 export interface DemandQuote { period: number; multiplier: number; destination: string }
 export interface AirportDemand { airportCode: string; passengers: number; cargo: number }
 export interface DemandView { period: number; startsAt: number; endsAt: number; airports: AirportDemand[] }

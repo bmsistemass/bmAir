@@ -15,6 +15,7 @@ import { checkAchievements } from './achievements.js';
 import { evaluateFlight } from './rating.js';
 import { assessPunctuality, createSchedule, resetAirportObservation } from '../shared/schedule.js';
 import { missionTime } from '../shared/sim-time.js';
+import { flightTimeCost } from '../shared/flight-costs.js';
 export class Store {
     db: DatabaseSync;
     constructor(path: string) {
@@ -213,7 +214,7 @@ export class Store {
             if (m.airportWait) { m.airportWait.active=false;resetAirportObservation(m); }
             if (!cancel && (m.punctuality?.late || (!m.schedule && m.terms?.timeLimitSeconds != null && m.runtime.airSeconds > m.terms.timeLimitSeconds)))
                 m.payCents = m.terms?.basePayCents ?? m.payCents;
-            const operationCents = Math.round(m.runtime.airSeconds / 3600 * (m.rules?.hourlyCost ?? 0) * 100);
+            const operationCents = flightTimeCost(m.runtime.airSeconds, (m.rules?.hourlyCost ?? 0) * 100);
             const rentalCents = recordFleetUsage(this.db, m);
             const lateFineCents = punctuality?.fineCents ?? 0;
             m.costCents = operationCents + rentalCents + lateFineCents;
