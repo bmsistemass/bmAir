@@ -24,7 +24,7 @@ A aeronave não pode ser trocada ou devolvida durante a sequência; o perfil fí
 
 O C172 inicial passa a integrar a frota como aeronave própria, sem custo de aquisição retroativo. Seu perfil configurado e o total de horas observado são preservados; o contador de manutenção começa em zero na migração.
 
-| Modelo | Nível | Compra | Taxa inicial de aluguel | Adicional por hora de missão | Intervalo de revisão |
+| Modelo | Nível | Compra | Taxa inicial de aluguel | Aluguel por hora | Intervalo de revisão |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Cessna 172 SP | 1 | R$ 45.000 | R$ 600 | R$ 65/h | 20 h |
 | Cessna 172 SP G1000 | 1 | R$ 55.000 | R$ 700 | R$ 80/h | 20 h |
@@ -33,15 +33,29 @@ O C172 inicial passa a integrar a frota como aeronave própria, sem custo de aqu
 | Beechcraft Baron B58 | 3 | R$ 180.000 | R$ 1.800 | R$ 220/h | 15 h |
 | Lancair Evolution | 4 | R$ 280.000 | R$ 2.500 | R$ 320/h | 15 h |
 
-Em **Operação → Aluguel de aeronaves**, compare os seis modelos, alugue e depois abra **Frota → Usar aeronave**. Cada cartão separa a taxa inicial, o aluguel por hora e o custo operacional do perfil, além de estimar a primeira missão de uma hora. Por exemplo, o C172 custa R$ 600 inicialmente + R$ 65/h de aluguel + R$ 220/h de operação: R$ 885 para a primeira missão de uma hora, sem manutenção ou multas. Os botões indicam impedimentos de nível, saldo, localização ou contrato ativo.
+Em **Operação → Aluguel de aeronaves**, compare os seis modelos, alugue e depois abra **Frota → Usar aeronave**. Cada cartão separa a taxa inicial, o aluguel por hora, o mínimo diário e o custo operacional do perfil. O C172 usa aluguel de R$ 65/h e mínimo de 3 h por dia reservado: R$ 195 de aluguel mesmo parado. Um primeiro dia com apenas uma missão de uma hora custa R$ 600 de contratação + R$ 195 de aluguel mínimo + R$ 220 de operação = R$ 1.015, sem manutenção ou multas. Os botões indicam impedimentos de nível, saldo, localização ou contrato ativo.
 
 A tarifa por hora fica salva no exemplar ao contratar o aluguel. Alterações futuras no catálogo não mudam essa tarifa; cada missão também mantém a tarifa fixada no aceite. Aluguéis de versões anteriores recebem os termos atuais na primeira atualização, sem nova taxa ou cobrança retroativa. A frota exibe a tarifa contratada, inclusive quando a aeronave está em uso.
 
-Todos os preços são regras fictícias de jogo. A taxa de aluguel não é reembolsável. O adicional por hora é lançado ao concluir ou cancelar uma missão, inclusive reposicionamento, usando apenas o tempo de voo observado dessa missão. Voos livres aumentam as horas e o desgaste, sem gerar cobrança automática de aluguel por missão.
+Todos os preços são regras fictícias de jogo. A taxa de aluguel não é reembolsável. O adicional por hora é lançado ao concluir ou cancelar uma missão, inclusive reposicionamento, usando apenas o tempo de voo observado dessa missão. Voos livres aumentam as horas e o desgaste e, nas aeronaves alugadas, suas horas também são cobradas e abatem o mínimo diário, sem criar uma missão ou receita fictícia.
 
 Em **Meu voo → Custos do voo**, o BM Air mostra o modelo e se ele é próprio ou alugado, as horas observadas da missão, a tarifa de operação, a tarifa contratada de aluguel, as multas, a despesa total e o resultado líquido. Durante o voo, os valores são estimativas atualizadas; após concluir ou cancelar, o detalhamento usa os lançamentos efetivamente registrados no extrato. O **Histórico** também apresenta a aeronave, as horas em formato decimal e os componentes da despesa. A taxa inicial de contratação fica no extrato de frota e não volta a ser cobrada por voo.
 
-O cálculo é **operação por hora × horas observadas + aluguel por hora × horas observadas + multas**. Cada parcela é arredondada em centavos antes da soma, tanto na estimativa quanto no fechamento. Por exemplo, 1,5 h no C172 alugado gera R$ 330 de operação + R$ 97,50 de aluguel = **R$ 427,50 de custo do voo**, sem multa. Para aeronave própria, a parcela de aluguel é zero. A cobrança também vale em cancelamentos e reposicionamentos, sem contar novamente as horas que já entraram no total da aeronave.
+O cálculo de cada voo é **operação por hora × horas observadas + aluguel por hora × horas observadas + complemento mínimo diário rateado + multas**. Cada parcela é arredondada em centavos antes da soma, tanto na estimativa quanto no fechamento. Por exemplo, em um dia com apenas um voo de 1,5 h no C172 alugado, são R$ 330 de operação + R$ 97,50 de aluguel por horas + R$ 97,50 para completar o mínimo = **R$ 525 de custo do voo**, sem multa. Para aeronave própria, a parcela de aluguel é zero. A cobrança também vale em cancelamentos e reposicionamentos, sem contar novamente as horas que já entraram no total da aeronave.
+
+### Reserva prolongada: mínimo de horas por dia
+
+A frota alugada fica reservada exclusivamente até a devolução. O BM Air usa **3 horas mínimas por dia local do jogo**, inspiradas em contratos reais de locação prolongada, sem representar um padrão universal. O aluguel é do tipo **dry**, sem combustível: operação e aluguel são parcelas distintas. Fontes e diferenças entre operadores estão em [sources.md](sources.md#modelo-de-cobrança-do-aluguel).
+
+**Aluguel do dia = máximo(horas observadas no dia, 3 h) × tarifa horária contratada.** Não soma uma diária fixa às mesmas horas. Para o C172: sem voar, R$ 195; voando 1 h, R$ 195; voando 4 h, R$ 260. O mínimo também se aplica às aeronaves alugadas que não estão selecionadas na frota. A taxa inicial continua sendo uma regra fictícia de contratação do jogo, cobrada uma vez; não é a diária mínima.
+
+O mínimo é debitado ao observar a data no simulador, mesmo com a aeronave parada. Ao fechar os voos, as horas cobradas abatem o mínimo. Somente o complemento que faltar é dividido igualmente entre as missões realizadas pela mesma aeronave naquele dia. O histórico e as etapas das conexões são atualizados com esse rateio, sem pagar receita, XP ou bônus novamente. Centavos restantes são distribuídos em ordem dos contratos. Exemplo: dois voos de 1 h no C172 têm R$ 65 de aluguel por horas + R$ 32,50 de complemento para cada voo, somando R$ 195 no dia. Com mais horas, o complemento pode chegar a zero. Dias sem voos ficam como despesa da frota no extrato.
+
+Os lançamentos positivos de **horas abatidas** e **compensação do rateio** apenas evitam duplicar o débito mínimo já lançado. O saldo considera uma única cobrança do maior valor entre mínimo e horas. Em **Operação → Frota** e **Aluguel de aeronaves**, o quadro **Aluguel por dia do jogo** apresenta horas, voos, complemento e total. As horas de voos livres também consomem o mínimo e podem reduzir o complemento atribuído aos contratos daquele dia.
+
+A data usa o relógio local do X-Plane, não o calendário ou fuso do computador; Demo usa o relógio virtual, em banco separado. A observação precisa ser válida, sem pausa, replay ou dados antigos. Sem relógio válido, a cobrança aguarda; datas nunca observadas durante uma interrupção não são inventadas nem cobradas retroativamente. Saltar para uma data ainda não observada cria a cobrança daquele dia; retornar a uma data já cobrada não duplica o débito. Voos que cruzam meia-noite distribuem seus segundos observados entre os dias. O ano é alinhado internamente para a virada dezembro/janeiro, pois o X-Plane não fornece ano.
+
+Devolver a aeronave encerra cobranças de novas datas. Reiniciar o BM Air não duplica o mínimo. Aluguéis existentes e missões em andamento passam à regra para observações futuras; missões já concluídas e lançamentos antigos são preservados. O jogo continua usando tempo de voo observado, não um horímetro Hobbs real; valores, taxa inicial e o rateio são escolhas da simulação.
 
 O detalhamento permanece disponível após devolver a aeronave ou reiniciar o BM Air. Voos antigos sem lançamentos discriminados mantêm o total salvo e informam a indisponibilidade do detalhamento, sem recalcular ou debitar valores retroativos.
 

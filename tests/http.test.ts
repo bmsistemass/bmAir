@@ -386,6 +386,42 @@ test('HTTP: base, bloqueio por localização, reposicionamento e progressão fic
     } finally { app.close(); rmSync(dir, { recursive: true }); }
 });
 
+test('integração X-Plane: mínimo de aluguel é cobrado parado, segue o calendário do jogo e preserva isolamento', async context => {
+    context.mock.timers.enable({apis:['setTimeout','setInterval','Date'],now:Date.UTC(2026,10,30,12)});
+    const dir=mkdtempSync(join(tmpdir(),'bm-idle-rental-http-'));
+    let gameDay=333,paused=false;
+    const names=Object.values(DATAREFS);
+    const fetcher=(async(input:RequestInfo|URL)=>{
+        const url=new URL(String(input));
+        if(url.pathname==='/api/capabilities')return Response.json({api:{versions:['v3']}});
+        if(url.pathname.endsWith('/datarefs')) {
+            const name=url.searchParams.get('filter[name]');
+            return Response.json({data:[{id:names.indexOf(name as typeof names[number])+1,name,value_type:name===DATAREFS.aircraftPath?'data':'float'}]});
+        }
+        const key=Object.keys(DATAREFS)[Number(url.pathname.split('/').at(-2))-1];
+        const values:Record<string,number|string>={lat:-6.346638889,lon:-39.293777778,onGround:1,speedMps:0,paused:paused?1:0,replay:0,fuelKg:100,localTimeSeconds:9*3600,localDateDays:gameDay,aircraftPath:Buffer.from('Aircraft/Cessna_172SP.acf').toString('base64')};
+        return Response.json({data:values[key]});
+    }) as typeof fetch;
+    const app=createApp(dir,{xplaneFetch:fetcher,pluginTransport:false}),flush=()=>new Promise<void>(resolve=>setImmediate(resolve));
+    try {
+        app.stores.career.chooseBase('SNIG');app.stores.career.fleetAction('rent','c172');
+        const balance=app.stores.career.balance();
+        app.start();await flush();
+        assert.equal(app.state('career').connection.connected,true);
+        assert.equal(app.state('career').balanceCents,balance-19500);
+        for(let i=0;i<4;i++){context.mock.timers.tick(500);await flush();}
+        assert.equal(app.state('career').balanceCents,balance-19500);
+        paused=true;gameDay++;context.mock.timers.tick(500);await flush();
+        assert.equal(app.state('career').balanceCents,balance-19500);
+        paused=false;context.mock.timers.tick(500);await flush();
+        assert.equal(app.state('career').balanceCents,balance-39000);
+        assert.equal(app.state('career').operations.rentalDays!.length,2);
+        assert.equal(app.state('career').active,null);
+        assert.equal(app.state('demo').balanceCents,500000);
+        assert.equal(app.state('demo').operations.rentalDays!.length,0);
+    } finally {app.close();context.mock.timers.reset();rmSync(dir,{recursive:true});}
+});
+
 test('HTTP: novos aluguéis usam preço e nível do servidor e entregam o perfil correto', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bm-rentals-http-')), app = createApp(dir, { pluginTransport: false });
     try {
@@ -398,7 +434,7 @@ test('HTTP: novos aluguéis usam preço e nível do servidor e entregam o perfil
         assert.equal(rent.status, 200);
         assert.equal(rent.data.balanceCents, 380000);
         const aircraft = rent.data.operations.fleet.aircraft.find((a: any) => a.model === 'sr22');
-        assert.deepEqual(aircraft.rentalTerms, { feeCents: 120000, hourlyCents: 15000 });
+        assert.deepEqual(aircraft.rentalTerms, { feeCents: 120000, hourlyCents: 15000, minimumDailyHours: 3 });
         const selected = await request(app, '/api/demo/fleet', 'POST', { action: 'select', aircraftId: aircraft.id });
         assert.equal(selected.status, 200);
         assert.equal(selected.data.settings.emptyKg, 1043.26);

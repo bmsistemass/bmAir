@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Mission, Settings } from '../shared/model.js';
-import { aircraftCatalog, maintenanceDue, maintenancePrice, profileKeys, rentalHourlyPrice, type AircraftModel, type FleetAircraft, type FleetAssignment } from '../shared/operations.js';
+import { aircraftCatalog, maintenanceDue, maintenancePrice, profileKeys, rentalHourlyPrice, rentalMinimumDailyHours, type AircraftModel, type FleetAircraft, type FleetAssignment } from '../shared/operations.js';
 import { careerView } from '../shared/career.js';
 import { flightTimeCost } from '../shared/flight-costs.js';
 import { readCareer, saveCareer } from './career.js';
@@ -52,7 +52,7 @@ export function acquireAircraft(db: DatabaseSync, model: AircraftModel, ownershi
     if (careerView(profile).level < spec.level) throw Error(`Este modelo exige nível ${spec.level}.`);
     debit(db, ownership === 'owned' ? spec.purchaseCents : spec.rentalFeeCents, ownership === 'owned' ? 'aircraft_purchase' : 'rental_fee', `${ownership === 'owned' ? 'Compra' : 'Taxa de aluguel'} · ${spec.name}`);
     const aircraft: FleetAircraft = { id: `AC-${randomUUID()}`, model, ownership, profile: { ...spec.profile }, locationAirportCode: profile.locationAirportCode, totalSeconds: 0, serviceSeconds: 0, acquiredAt: Date.now() };
-    if (ownership === 'rented') aircraft.rentalTerms = { feeCents: spec.rentalFeeCents, hourlyCents: spec.rentalHourlyCents };
+    if (ownership === 'rented') aircraft.rentalTerms = { feeCents: spec.rentalFeeCents, hourlyCents: spec.rentalHourlyCents, minimumDailyHours: rentalMinimumDailyHours };
     db.prepare('INSERT INTO fleet_aircraft VALUES(?,?)').run(aircraft.id, JSON.stringify(aircraft));
     return aircraft;
 }
@@ -86,6 +86,7 @@ export function fleetAssignment(db: DatabaseSync): FleetAssignment {
     const aircraft = selectedAircraft(db);
     if (maintenanceDue(aircraft)) throw Error('A aeronave precisa de manutenção antes do próximo voo.');
     return { aircraftId: aircraft.id, model: aircraft.model, ownership: aircraft.ownership, rentalHourlyCents: rentalHourlyPrice(aircraft),
+        rentalMinimumDailyHours: aircraft.ownership === 'rented' ? aircraft.rentalTerms?.minimumDailyHours ?? rentalMinimumDailyHours : 0,
         usageAtAccept: aircraft.totalSeconds, requireIdentity: aircraft.id !== 'starter-c172' };
 }
 export function recordFleetUsage(db: DatabaseSync, mission: Mission) {

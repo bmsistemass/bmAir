@@ -13,7 +13,7 @@ export const flightTimeCost = (seconds: number, hourlyCents: number) => Math.rou
 // Cada parcela é arredondada como seu lançamento individual no extrato.
 export function estimateFlightCosts(mission: Mission, lateFineCents = mission.punctuality?.fineCents ?? 0): FlightCosts {
     const operationCents = flightTimeCost(mission.runtime.airSeconds, (mission.rules?.hourlyCost ?? 0) * 100);
-    const rentalCents = flightTimeCost(mission.runtime.airSeconds, mission.fleet?.rentalHourlyCents ?? 0);
+    const rentalCents = flightTimeCost(mission.runtime.airSeconds, mission.fleet?.rentalHourlyCents ?? 0) + (mission.rentalMinimumDays ?? []).reduce((sum, day) => sum + day.shareCents, 0);
     return { operationCents, rentalCents, lateFineCents, otherCents: 0, totalCents: operationCents + rentalCents + lateFineCents };
 }
 
@@ -22,7 +22,7 @@ export function recordedFlightCosts(mission: Mission, ledger: Ledger[]): FlightC
     const entries = ledger.filter(entry => entry.missionId === mission.id);
     if (!entries.some(entry => entry.kind === 'operation')) return null;
     const cost = (kind: string) => -entries.filter(entry => entry.kind === kind).reduce((sum, entry) => sum + entry.amountCents, 0) || 0;
-    const operationCents = cost('operation'), rentalCents = cost('rental'), lateFineCents = cost('late_fee');
+    const operationCents = cost('operation'), rentalCents = cost('rental') + cost('rental_minimum_share'), lateFineCents = cost('late_fee');
     return { operationCents, rentalCents, lateFineCents, otherCents: mission.costCents - operationCents - rentalCents - lateFineCents, totalCents: mission.costCents };
 }
 

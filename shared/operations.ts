@@ -18,13 +18,16 @@ export const aircraftCatalog = {
 export type AircraftModel = keyof typeof aircraftCatalog;
 export type AircraftProfile = Pick<Settings, 'seats' | 'emptyKg' | 'maxTakeoffKg' | 'maxFuelKg' | 'plannedFuelKg' | 'maxCargoKg' | 'hourlyCost' | 'maxSpeedMps'>;
 export const profileKeys = ['seats','emptyKg','maxTakeoffKg','maxFuelKg','plannedFuelKg','maxCargoKg','hourlyCost','maxSpeedMps'] as const;
+export const rentalMinimumDailyHours = 3;
 export interface FleetAircraft {
     id: string; model: AircraftModel; ownership: 'owned' | 'rented'; profile: AircraftProfile;
     locationAirportCode: string | null; totalSeconds: number; serviceSeconds: number; acquiredAt: number;
-    rentalTerms?: { feeCents: number; hourlyCents: number };
+    rentalTerms?: { feeCents: number; hourlyCents: number; minimumDailyHours?: number };
 }
 export interface FleetView { aircraft: FleetAircraft[]; activeId: string; maintenanceDue: boolean; maintenanceCents: number }
-export interface FleetAssignment { aircraftId: string; model: AircraftModel; ownership?: 'owned' | 'rented'; rentalHourlyCents: number; usageAtAccept: number; requireIdentity: boolean }
+export interface FleetAssignment { aircraftId: string; model: AircraftModel; ownership?: 'owned' | 'rented'; rentalHourlyCents: number; rentalMinimumDailyHours?: number; rentalMinimumBaselineSeconds?: number; usageAtAccept: number; requireIdentity: boolean }
+export interface RentalMinimumShare { key: string; day: string; minimumCents: number; flights: number; shareCents: number }
+export interface RentalDayView { aircraftId: string; model: AircraftModel; day: string; minimumHours: number; hourlyCents: number; flightSeconds: number; flights: number; hourlyCentsCharged: number; minimumExtraCents: number; totalCents: number }
 export interface DemandQuote { period: number; multiplier: number; destination: string }
 export interface AirportDemand { airportCode: string; passengers: number; cargo: number }
 export interface DemandView { period: number; startsAt: number; endsAt: number; airports: AirportDemand[] }
@@ -39,7 +42,7 @@ export interface Journey {
     bonusCents: number; bonusPaidCents: number; createdAt: number; finishedAt: number | null;
 }
 export interface AchievementView { id: string; title: string; description: string; target: number; value: number; unlockedAt: number | null }
-export interface OperationsView { fleet: FleetView; demand: DemandView; journeys: Journey[]; journeyOffers: JourneyOffer[]; achievements: AchievementView[] }
+export interface OperationsView { fleet: FleetView; demand: DemandView; journeys: Journey[]; journeyOffers: JourneyOffer[]; achievements: AchievementView[]; rentalDays?: RentalDayView[] }
 
 export function maintenanceDue(aircraft: FleetAircraft) { return aircraft.serviceSeconds >= aircraftCatalog[aircraft.model].serviceHours * 3600; }
 export function maintenancePrice(aircraft: FleetAircraft) { return aircraftCatalog[aircraft.model].serviceBaseCents + Math.ceil(aircraft.serviceSeconds / 3600 * 12000); }

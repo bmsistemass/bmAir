@@ -1,6 +1,6 @@
 import type { BoardingView, VisualState } from './passengers.js';
 import type { CareerView, MissionCategory, MissionTerms } from './career.js';
-import type { FleetAssignment, FlightEvaluation, OperationsView, QualityRuntime } from './operations.js';
+import type { FleetAssignment, FlightEvaluation, OperationsView, QualityRuntime, RentalMinimumShare } from './operations.js';
 import type { AirportWait, MissionSchedule, Punctuality } from './schedule.js';
 export type Mode = 'career' | 'demo';
 export type TimeBasis = 'system' | 'simulator' | 'demo';
@@ -92,6 +92,7 @@ export interface Mission {
     airportWait?: AirportWait;
     punctuality?: Punctuality;
     fleet?: FleetAssignment;
+    rentalMinimumDays?: RentalMinimumShare[];
     evaluation?: FlightEvaluation;
     journeyId?: string;
     journeyLeg?: number;

@@ -16,6 +16,7 @@ import { evaluateFlight } from './rating.js';
 import { assessPunctuality, createSchedule, resetAirportObservation } from '../shared/schedule.js';
 import { missionTime } from '../shared/sim-time.js';
 import { flightTimeCost } from '../shared/flight-costs.js';
+import { observeRentalClock, observeRentalFlight, observeFreeRentalFlight, observeIdleRentalDays, projectRentalMinimum, settleRentalMinimum } from './rental-minimum.js';
 export class Store {
     db: DatabaseSync;
     constructor(path: string) {
@@ -75,6 +76,12 @@ export class Store {
     }
     career() { return snapshotCareer(this.db); }
     operations(at = Date.now(), clock?: ScheduleClock) { return operationsView(this.db,at,clock); }
+    observeRentalClock(clock: ScheduleClock) { this.transaction(() => observeRentalClock(this.db, clock)); }
+    rentalProjection(m: Mission, clock: ScheduleClock) { return projectRentalMinimum(this.db, m, clock); }
+    observeRentalFlight(m: Mission, at: number | null, seconds: number, previousAt: number | null) {
+        if (!m.fleet?.rentalMinimumDailyHours || (m.timeBasis !== 'simulator' && m.timeBasis !== 'demo')) return;
+        this.transaction(() => { observeRentalFlight(this.db, m, at, seconds, previousAt); this.save(m); });
+    }
     journey() { return activeJourney(this.db); }
     private requireIdle(includeJourney = true) {
         if (this.active() || this.occupiedManifest()) throw Error('Conclua a missão e o desembarque antes desta operação.');
@@ -87,6 +94,7 @@ export class Store {
             else if (action === 'select') selectAircraft(this.db, target);
             else if (action === 'return') returnAircraft(this.db, target);
             else serviceAircraft(this.db);
+            observeIdleRentalDays(this.db);
             checkAchievements(this.db);
         });
     }
@@ -226,6 +234,7 @@ export class Store {
             if (rentalCents > 0) insert.run(m.id, 'rental', -rentalCents, m.finishedAt, `Aluguel por tempo de missão ${m.id}`);
             if (lateFineCents > 0) insert.run(m.id,'late_fee',-lateFineCents,m.finishedAt,`Multa por atraso além da tolerância ${m.id}`);
             this.save(m);
+            settleRentalMinimum(this.db, m, flightAt!);
             recordCareerResult(this.db, m);
             finishJourneyLeg(this.db, m);
             if (cancel) { const manifest = this.manifest(m.id); if (manifest?.status === 'boarded' || manifest?.status === 'not_boarded') { manifest.status = manifest.status === 'boarded' ? 'removal_pending' : 'disembarked'; if (manifest.status === 'disembarked') manifest.disembarkedAt = m.finishedAt; this.saveManifest(manifest); } }
@@ -276,6 +285,8 @@ export class Store {
         this.transaction(() => {
             const after = Number(this.db.prepare('UPDATE flight_time SET seconds=seconds+? WHERE id=1 RETURNING seconds').get(seconds)!.seconds);
             addFleetSeconds(this.db, seconds);
+            const active = this.active();
+            if (!active?.runtime.started || active.runtime.needsResume) observeFreeRentalFlight(this.db, selectedAircraft(this.db), seconds);
             if (Math.floor(after/3600) !== Math.floor((after-seconds)/3600)) checkAchievements(this.db);
         });
     }

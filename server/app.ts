@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 import { Store, quote, loadError } from './store.js';
-import { Engine } from './engine.js';
+import { Engine, valid } from './engine.js';
 import { Boarding } from './boarding.js';
 import { PassengerPlugin } from './passenger-plugin.js';
 import { FlightClock } from './flight-clock.js';
@@ -20,11 +20,13 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
     const plugin = new PassengerPlugin(stores.career, options.pluginTransport !== false);
     const clocks = { career: new FlightClock(stores.career), demo: new FlightClock(stores.demo) };
     const observe = (mode: Mode, t: Telemetry, connected = true, now = Date.now()) => {
+        if (connected && valid(t, now, stores[mode].settings().staleMs)) stores[mode].observeRentalClock({ basis: mode === 'career' ? 'simulator' : 'demo', at: mode === 'career' ? t.simulatorAt ?? null : t.at });
         clocks[mode].ingest(t, connected, now);
         engines[mode].ingest(t, connected, now);
         boarding[mode].processPending(t, connected, now);
     };
     const suspend = (mode: Mode, reason: 'disconnected' | 'stale' = 'disconnected') => {
+        stores[mode].observeRentalClock({basis:mode==='career'?'simulator':'demo',at:null});
         clocks[mode].suspend(reason);
         engines[mode].suspend();
     };
@@ -119,7 +121,7 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
         const now = mode === 'career' ? Date.now() : Math.max(virtualNow,Date.now());
         const clock = scheduleClock(mode, now);
         refreshMarket(mode, now);
-        const missions = store.missions().map(m => m.status === 'available' ? quote(m, store.settings(), now, clock) : m);
+        const missions = store.missions().map(m => m.status === 'available' ? quote(m, store.settings(), now, clock) : store.rentalProjection(m, clock));
         const passengers3d = mode === 'career' ? plugin.view(telemetry) : { status: 'disabled' as const, enabled: false, limit: 1 as const, message: 'Demo não envia comandos ao plugin do simulador real.', aircraftPath: null, lastSeen: null, renderedSeats: [], revision: null };
         return { mode, now, contractMarket: { error: marketErrors[mode] }, simulatorNow: clock.basis === 'simulator' ? clock.at : null, operations: store.operations(now, clock), career: store.career(), resumeReviewRecoverable: engines[mode].canRecoverResumeReview(), boarding: boarding[mode].view(telemetry, connection.connected, now), passengers3d, flightTime: clocks[mode].snapshot(connection.connected, mode === 'career' ? Date.now() : virtualNow), settings: store.settings(), connection: { ...connection, stale: connection.lastUpdate === null || Date.now() - connection.lastUpdate > (store.active()?.rules?.staleMs ?? store.settings().staleMs) || (mode === 'demo' && dt !== null && virtualNow - dt.at > store.settings().staleMs) }, telemetry: mode === 'career' ? xplane.telemetry : dt, missions, active: missions.find(m => m.status === 'accepted' || m.status === 'in_progress') ?? null, ledger: store.ledger(), balanceCents: store.balance(), demoRunning: !!iterator };
     };

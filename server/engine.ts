@@ -9,6 +9,7 @@ import { observeQuality } from './rating.js';
 import { airportDelayReasons, airportPhase, observeAirportWait, resetAirportObservation, type AirportDelayReason } from '../shared/schedule.js';
 import { Store, quote, loadError } from './store.js';
 import { legacyResumeReviewRecoverable } from './resume-review.js';
+import { observeRentalFlight } from './rental-minimum.js';
 export function valid(t: Telemetry | null, now: number, staleMs: number): t is Telemetry & {
     lat: number;
     lon: number;
@@ -109,6 +110,7 @@ export class Engine {
             m.runtime.previous = t;
             m.runtime.anchor = t;
             this.store.save(m);
+            observeRentalFlight(this.store.db, m, m.departureAt);
             this.store.event(m.id, automatic
                 ? 'Saída automática validada: embarque confirmado e movimento a partir de 2 nós no solo da origem.'
                 : 'Início no solo da origem validado.');
@@ -262,6 +264,7 @@ export class Engine {
         r.parkedSeconds = parked && r.tookOff && r.airSeconds >= 10 ? (previousParked ? r.parkedSeconds + dt : 0) : 0;
         r.previous = t;
         r.anchor = t;
+        this.store.observeRentalFlight(m, flightAt, p && !p.onGround && !t.onGround ? dt : 0, missionTime(m, p));
         if (!r.review && r.parkedSeconds >= 15)
             this.store.settle(m, false, t.at, flightAt);
         else

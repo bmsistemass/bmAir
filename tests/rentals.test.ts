@@ -37,7 +37,7 @@ for (const model of Object.keys(aircraftCatalog) as AircraftModel[]) {
                 store.fleetAction('rent', model);
                 const aircraft = store.operations().fleet.aircraft.find(a => a.ownership === 'rented')!;
                 assert.equal(store.balance(), before - spec.rentalFeeCents);
-                assert.deepEqual(aircraft.rentalTerms, { feeCents: spec.rentalFeeCents, hourlyCents: spec.rentalHourlyCents });
+                assert.deepEqual(aircraft.rentalTerms, { feeCents: spec.rentalFeeCents, hourlyCents: spec.rentalHourlyCents, minimumDailyHours: 3 });
                 store.fleetAction('select', aircraft.id);
                 assert.deepEqual(settingsSchema.parse(store.settings()), store.settings());
                 const engine = new Engine(store);
@@ -119,7 +119,7 @@ test('mercado exibe seis aluguéis, custos completos, requisitos e tarifa contra
         for (const spec of Object.values(aircraftCatalog)) {
             assert.ok(html.includes(money(spec.rentalFeeCents)));
             assert.ok(html.includes(money(spec.rentalHourlyCents)));
-            assert.ok(html.includes(money(spec.rentalFeeCents + spec.rentalHourlyCents + spec.profile.hourlyCost * 100)));
+            assert.ok(html.includes(money(spec.rentalFeeCents + spec.rentalHourlyCents * 3 + spec.profile.hourlyCost * 100)));
         }
         const state = app.state('demo');
         state.balanceCents = 0;

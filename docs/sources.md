@@ -126,3 +126,15 @@ Em 28/11/2026, os seguintes ACF foram lidos na instalação local de X-Plane 12,
 | `Lancair Evolution/N844X.acf` | 1.088,62 | 1.950,45 | 524,35 |
 
 Os quatro perfis usam quatro assentos totais para o planejamento do jogo. Carga, combustível planejado, limite de velocidade da validação, preços, custos operacionais, manutenção e níveis são regras de jogo ajustáveis, sem certificação operacional. O catálogo continua limitado à aviação geral atendida pelas missões regionais; não inclui todos os aviões e helicópteros da instalação. Nenhum ACF ou ativo proprietário foi copiado ou alterado. A leitura local confirma os nomes e pesos; a execução das novas opções foi verificada com telemetria sintética, sem prova de voo real no simulador. O plugin 3D conserva a associação exclusiva à variante analógica já suportada do C172.
+
+
+## Modelo de cobrança do aluguel
+
+Consulta às políticas dos próprios operadores em 30/11/2026:
+
+- [DuBois Aviation — Aircraft Rental](https://duboisaviation.com/aircraft-rental/): preços por hora Hobbs e mínimo de três horas diárias em locações com pernoite. A tabela dessa operadora é wet, com combustível incluído.
+- [Purdue Aviation — Aircraft Rental Agreement](https://www.purdueaviationllc.com/storage/app/media/Forms/aircraft-rental-agreement-24.pdf): mínimo de 2,5 horas por dia para locações prolongadas, por mais de 24 horas fora da base, salvo ajuste prévio. Demonstra que o mínimo depende do contrato.
+- [Leighnor Aircraft — Aircraft Rental Rates](https://www.leighnoraircraft.com/aircraft-rental-rates/): aluguel dry por hora, com combustível e consumíveis em uma parcela operacional separada.
+- [Aeroclube do Espírito Santo — Aeronaves](https://www.aeroclube-es.com.br/aeronaves/): tabela brasileira expressa os valores como hora de voo. Não foi usada para presumir uma política de diárias ou mínimos que essa página não informa.
+
+A partir dessas práticas, o BM Air adota uma regra de reserva prolongada com mínimo de três horas por dia do jogo e modalidade dry, pois conserva o custo operacional separado. A combinação é uma escolha da simulação; não reproduz integralmente o contrato de uma única empresa nem é apresentada como regra universal ou orientação contratual. O mínimo cobre a disponibilidade parada; horas efetivamente cobradas o consomem, e apenas o complemento é rateado. A taxa inicial, os preços em moeda virtual e o rateio igual por missão são regras fictícias do jogo. O tempo vem da telemetria de voo observada já existente, não do Hobbs. Datas sem observação não são inferidas pelo calendário real.
