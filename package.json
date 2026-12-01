@@ -24,7 +24,11 @@
     "demo:replay": "node build/scripts/replay.js",
     "check:3d": "node --env-file-if-exists=.env build/scripts/check-3d.js",
     "missions:refresh": "node --env-file-if-exists=.env build/scripts/refresh-contracts.js",
-    "prepare:3d": "bash plugin/scripts/fetch-sdk.sh"
+    "prepare:3d": "bash plugin/scripts/fetch-sdk.sh",
+    "prepare:walkaround": "bash walkaround/scripts/build.sh",
+    "test:walkaround": "bash walkaround/scripts/test.sh",
+    "prepare:missions": "bash missions-plugin/scripts/build.sh",
+    "test:missions": "bash missions-plugin/scripts/test.sh"
   },
   "dependencies": {
     "react": "19.2.3",

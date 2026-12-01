@@ -16,6 +16,7 @@ import { evaluateFlight } from './rating.js';
 import { assessPunctuality, createSchedule, resetAirportObservation } from '../shared/schedule.js';
 import { missionTime } from '../shared/sim-time.js';
 import { flightTimeCost } from '../shared/flight-costs.js';
+import { observedHourlyPay, quotePricing, pricingBasePay } from '../shared/revenue.js';
 import { observeRentalClock, observeRentalFlight, observeFreeRentalFlight, observeIdleRentalDays, projectRentalMinimum, settleRentalMinimum } from './rental-minimum.js';
 export class Store {
     db: DatabaseSync;
@@ -36,6 +37,11 @@ export class Store {
             const routes = [[0, 2, 'passengers', 1], [2, 1, 'cargo', 45], [0, 1, 'passengers', 2], [1, 2, 'passengers', 1], [2, 0, 'cargo', 65], [1, 0, 'cargo', 80]] as const;
             routes.forEach(([a, b, type, quantity], i) => { if (!airports[a] || !airports[b])
                 return; const m: Mission = { id: `CE-${String(i + 1).padStart(3, '0')}`, origin: airports[a], destination: airports[b], type, passengers: type === 'passengers' ? quantity : 0, cargoKg: type === 'cargo' ? quantity : 0, distanceKm: distance(airports[a], airports[b]), payCents: 0, status: 'available', runtime: newRuntime(), rules: null, acceptedAt: null, departureAt: null, arrivalAt: null, finishedAt: null, costCents: 0, loadKg: 0, totalKg: 0 }; this.save(m); });
+        }
+        const config = JSON.parse(this.db.prepare('SELECT body FROM config WHERE id=1').get()!.body as string) as Partial<Settings>;
+        if (config.perBaggageKg === undefined || config.noPassengerBilling === undefined || config.hourlyPay === undefined) {
+            const migrated = { ...defaults, ...config, perBaggageKg: config.perBaggageKg ?? config.perCargoKg ?? defaults.perBaggageKg };
+            this.db.prepare('UPDATE config SET body=? WHERE id=1').run(JSON.stringify(migrated));
         }
         if (!this.db.prepare('SELECT id FROM passenger_visual WHERE id=1').get()) {
             this.db.prepare('INSERT INTO passenger_visual VALUES(1,?,0,0,1)').run(randomUUID().replaceAll('-', ''));
@@ -217,6 +223,11 @@ export class Store {
             m.status = cancel ? 'cancelled' : 'completed';
             m.finishedAt = Date.now();
             m.arrivalAt = cancel ? null : flightAt!;
+            const hourlyPay = observedHourlyPay(m);
+            if (!cancel && hourlyPay) {
+                Object.assign(m.terms!, hourlyPay);
+                m.payCents = hourlyPay.basePayCents + hourlyPay.bonusPayCents;
+            }
             const punctuality = assessPunctuality(m,flightAt!,readCareer(this.db).xp);
             if (punctuality) m.punctuality=punctuality;
             if (m.airportWait) { m.airportWait.active=false;resetAirportObservation(m); }
@@ -296,12 +307,13 @@ export function quote(m: Mission, s: Settings, at = Date.now(), clock?: Schedule
     const category = categoryOf(m), spec = missionCategories[category];
     const loadKg = m.passengers * (s.passengerKg + s.baggageKg) + m.cargoKg;
     const demand = demandQuote(m.destination.code, m.type, at);
-    const basePayCents = Math.round((s.fixedPay + m.distanceKm * s.perKm + m.passengers * s.perPassenger + m.cargoKg * s.perCargoKg) * 100 * spec.multiplier * demand.multiplier);
+    const pricing = quotePricing(m, s, spec.multiplier * demand.multiplier);
+    const basePayCents = pricingBasePay(pricing);
     const bonusPayCents = category === 'express_cargo' ? Math.round(basePayCents * 0.25) : 0;
     const schedule=m.status==='available' && clock ? (clock.at === null || m.type === 'reposition' ? undefined : m.offer && m.offer.timeBasis===clock.basis ? m.schedule : createSchedule(m,s,clock.at,clock.basis))
         : m.schedule ?? (m.status==='available' && m.type!=='reposition' ? createSchedule(m,s,at) : undefined);
     return { ...m, timeBasis: m.status==='available' && clock ? clock.basis : m.timeBasis, schedule, loadKg, totalKg: s.emptyKg + s.pilotKg + s.plannedFuelKg + loadKg, payCents: basePayCents + bonusPayCents,
-        terms: { category, demand, basePayCents, bonusPayCents, timeLimitSeconds: category === 'express_cargo' && !schedule ? Math.ceil(m.distanceKm / 160 * 3600 + 900) : null, xpReward: missionXp(m) } };
+        terms: { category, demand, pricing, basePayCents, bonusPayCents, timeLimitSeconds: category === 'express_cargo' && !schedule ? Math.ceil(m.distanceKm / 160 * 3600 + 900) : null, xpReward: missionXp(m) } };
 }
 export function loadError(m: Mission, s: Settings) { if (m.passengers > s.seats - 1)
     return 'Sem assentos suficientes, considerando o piloto.'; if (m.cargoKg > s.maxCargoKg)

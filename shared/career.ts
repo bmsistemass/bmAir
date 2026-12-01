@@ -42,12 +42,25 @@ export interface CareerView extends CareerProfile {
     recentResults: CareerResult[];
 }
 export interface MissionTerms {
+    pricing?: MissionPricing;
     demand?: DemandQuote;
     category: MissionCategory;
     basePayCents: number;
     bonusPayCents: number;
     timeLimitSeconds: number | null;
     xpReward: number;
+}
+export interface MissionPricing {
+    mode: 'passengers' | 'cargo' | 'hourly' | 'reposition';
+    passengerCents: number;
+    baggageCents: number;
+    baggageKg: number;
+    fixedCents: number;
+    distanceCents: number;
+    cargoCents: number;
+    hourlyRateCents: number;
+    estimatedFlightSeconds: number;
+    multiplier: number;
 }
 export const categoryOf = (mission: Pick<Mission, 'type' | 'category'>): MissionCategory => mission.category ?? (mission.type === 'passengers' ? 'air_taxi' : mission.type === 'reposition' ? 'reposition' : 'light_cargo');
 export function careerView(profile: CareerProfile, recentResults: CareerResult[] = []): CareerView {

@@ -20,6 +20,9 @@ export interface Settings {
     fixedPay: number;
     perKm: number;
     perPassenger: number;
+    perBaggageKg: number;
+    noPassengerBilling: 'cargo' | 'hourly';
+    hourlyPay: number;
     perCargoKg: number;
     hourlyCost: number;
     proximityKm: number;
@@ -35,7 +38,7 @@ export interface Settings {
     maxFuelKg: number;
     maxCargoKg: number;
 }
-export const defaults: Settings = { host: '127.0.0.1', port: 8086, initialBalance: 5000, fixedPay: 180, perKm: 2.5, perPassenger: 90, perCargoKg: 2, hourlyCost: 220,
+export const defaults: Settings = { host: '127.0.0.1', port: 8086, initialBalance: 5000, fixedPay: 180, perKm: 2.5, perPassenger: 90, perBaggageKg: 2, noPassengerBilling: 'cargo', hourlyPay: 650, perCargoKg: 2, hourlyCost: 220,
     proximityKm: 2, staleMs: 2500, maxSpeedMps: 100, pilotKg: 80, passengerKg: 85, baggageKg: 10, seats: 4, emptyKg: 780.63, maxTakeoffKg: 1160.3, plannedFuelKg: 100, maxFuelKg: 158.76, maxCargoKg: 90 };
 export interface Telemetry {
     simulatorAt?: number | null;

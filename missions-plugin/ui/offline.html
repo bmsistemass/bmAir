@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BM Air · Conectar</title>
+<style>html{color-scheme:dark}body{margin:0;background:#0b1721;color:#dcebef;font:16px/1.6 system-ui,sans-serif;padding:32px}main{max-width:640px;margin:5vh auto}small{color:#64dfc6;letter-spacing:.12em}h1{font-size:1.9rem;line-height:1.2}p{color:#a9c2d0}code{display:block;padding:14px;background:#142d3b;border-radius:8px;color:#b3ebdc}button{background:#64dfc6;color:#103039;border:0;border-radius:6px;padding:12px 18px;font:600 16px system-ui;cursor:pointer}#status{font-size:.85rem}</style></head>
+<body><main><small>BM AIR / CENTRAL DE MISSÕES</small><h1>Conecte sua operação.</h1><p>O plugin está aberto. Inicie o servidor BM Air neste computador para acessar a mesma carreira do navegador e do tablet.</p>
+<p>Na pasta do projeto, execute:</p><code>npm start</code><p>Após atualizar o código, use primeiro <strong>npm run build</strong>. O navegador e o tablet não precisam ficar abertos.</p>
+<button id="retry" type="button">Tentar conectar novamente</button><p id="status" role="status">Você também pode usar Plugins → BM Air - Missões → Recarregar painel.</p>
+<p>Se usa outra porta no servidor, ajuste <strong>backend-port.txt</strong> na pasta deste plugin e reinicie o X-Plane.</p></main>
+<script>document.getElementById('retry').addEventListener('click',function(){if(window.xplane&&typeof window.xplane.bmAirRetry==='function'){window.xplane.bmAirRetry();}else{document.getElementById('status').textContent='Use o menu Plugins → BM Air - Missões → Recarregar painel.';}});</script></body></html>

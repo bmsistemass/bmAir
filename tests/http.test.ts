@@ -72,6 +72,35 @@ test('HTTP real: contratos, ações, conclusão, extrato e isolamento demo/carre
         rmSync(dir, { recursive: true });
     }
 });
+test('HTTP: passageiros recebem passagens e bagagens; hora de voo só pode remunerar contratos sem passageiros', async () => {
+    const dir=mkdtempSync(join(tmpdir(),'bm-revenue-http-')),app=createApp(dir,{pluginTransport:false});
+    try {
+        const settings={...defaults,perPassenger:150,perBaggageKg:3,noPassengerBilling:'hourly',hourlyPay:600,fixedPay:99999,perKm:9999,perCargoKg:9999};
+        assert.equal((await request(app,'/api/demo/settings','POST',settings)).status,200);
+        const passenger=await request(app,'/api/demo/accept','POST',{id:'CE-001',pricingMode:'hourly',hourlyRateCents:999999999});
+        assert.equal(passenger.status,200);
+        const pricing=passenger.data.active.terms.pricing;
+        assert.equal(pricing.mode,'passengers');assert.equal(pricing.passengerCents,15000);assert.equal(pricing.baggageCents,3000);
+        assert.equal(pricing.fixedCents+pricing.distanceCents+pricing.cargoCents+pricing.hourlyRateCents,0);
+        const acceptedPay=passenger.data.active.payCents;
+        await request(app,'/api/demo/settings','POST',{...settings,perPassenger:900,perBaggageKg:50});
+        assert.equal((await request(app,'/api/demo/state')).data.active.payCents,acceptedPay);
+        await request(app,'/api/demo/cancel','POST');
+        const cargo=await request(app,'/api/demo/accept','POST',{id:'CE-002'});
+        assert.equal(cargo.status,200);assert.equal(cargo.data.active.terms.pricing.mode,'hourly');
+        assert.equal(cargo.data.active.terms.pricing.hourlyRateCents,60000);
+        const m=app.stores.demo.active()!;
+        Object.assign(m.runtime,{started:true,tookOff:true,airSeconds:1800,parkedSeconds:15});
+        m.departureAt=m.schedule!.departureAt;
+        app.stores.demo.settle(m,false,m.schedule!.arrivalAt);
+        const done=(await request(app,'/api/demo/state')).data;
+        assert.equal(done.missions.find((flight:any)=>flight.id===m.id).payCents,Math.round(30000*m.terms!.pricing!.multiplier));
+        assert.equal(app.state('career').settings.perPassenger,defaults.perPassenger);
+        assert.equal(app.state('career').settings.noPassengerBilling,'cargo');
+        assert.equal((await request(app,'/api/demo/settings','POST',{...settings,noPassengerBilling:'both'})).status,400);
+    } finally {app.close();rmSync(dir,{recursive:true});}
+});
+
 test('HTTP: configurações, validação de entrada, cancelamento e isolamento de origem', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bm-config-')), app = createApp(dir);
     try {

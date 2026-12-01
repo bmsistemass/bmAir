@@ -2,6 +2,7 @@ import React from 'react';
 import { money, type Ledger, type Mission } from '../shared/model.js';
 import { aircraftCatalog } from '../shared/operations.js';
 import { estimateFlightCosts, recordedFlightCosts, rentedFlight } from '../shared/flight-costs.js';
+import { estimatedMissionRevenue } from '../shared/revenue.js';
 
 export const flightHours = (seconds: number) => `${(seconds / 3600).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} h`;
 export function FlightAircraft({ mission }: { mission: Mission }) {
@@ -17,7 +18,7 @@ export function FlightCostPanel({ mission, ledger, estimatedFineCents, estimated
     const rental = rentedFlight(mission), hours = flightHours(mission.runtime.airSeconds);
     const minimumCents = settled ? -ledger.filter(entry=>entry.missionId===mission.id&&entry.kind==='rental_minimum_share').reduce((sum,entry)=>sum+entry.amountCents,0) : (mission.rentalMinimumDays??[]).reduce((sum,day)=>sum+day.shareCents,0);
     const total = costs?.totalCents ?? mission.costCents;
-    const revenue = settled ? mission.status === 'completed' ? mission.payCents : 0 : estimatedRevenueCents ?? mission.payCents;
+    const revenue = estimatedRevenueCents ?? estimatedMissionRevenue(mission);
     return <section className="card spaced flight-cost-panel"><div className="section-head"><h2>Custos do voo</h2><span className="badge">{settled ? 'VALORES LANÇADOS' : 'ESTIMATIVA ATUAL'}</span></div>
         <p><strong><FlightAircraft mission={mission}/></strong></p><p>Horas de voo observadas: <strong>{hours}</strong>. Cálculo proporcional aos segundos registrados nesta missão.</p>
         {costs ? <div className="table-wrap"><table><thead><tr><th>Componente</th><th>Tarifa contratada</th><th>Custo</th></tr></thead><tbody>

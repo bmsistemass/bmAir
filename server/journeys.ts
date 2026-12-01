@@ -94,6 +94,7 @@ export function finishJourneyLeg(db: DatabaseSync, mission: Mission) {
     const journey = journeys(db).find(j => j.id === mission.journeyId);
     if (!journey || journey.status !== 'active' || journey.currentLeg !== mission.journeyLeg) throw Error('Etapa não corresponde à sequência ativa.');
     journey.legs[journey.currentLeg] = { ...mission };
+    if (journey.legs.some(leg => leg.terms?.pricing?.mode === 'hourly')) journey.bonusCents = Math.round(journey.legs.reduce((sum, leg) => sum + leg.payCents, 0) * 0.15);
     const airportCredit=(mission.airportWait?.originSeconds ?? 0)+(mission.airportWait?.destinationSeconds ?? 0);
     if(mission.status==='completed' && airportCredit>0) for(const future of journey.legs.slice(journey.currentLeg+1)) if(future.schedule) future.schedule.carriedAirportSeconds+=airportCredit;
     if (mission.status === 'cancelled') journey.status = 'cancelled';

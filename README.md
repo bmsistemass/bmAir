@@ -6,6 +6,10 @@ Implementa contratos, início na origem, decolagem, acompanhamento, chegada e es
 
 Código aberto sob a [licença MIT](LICENSE). Os modelos e a paleta próprios do plugin usam [CC0-1.0](plugin/assets/LICENSE.txt). O X-Plane e seus recursos não são distribuídos com o projeto.
 
+Há também um [plugin experimental de caminhada em primeira pessoa](walkaround/README.md) para X-Plane 12 no Linux: menu **Plugins → BM Air - Caminhada**, WASD para andar e retorno ao cockpit. Prepare o pacote com `npm run prepare:walkaround` e instale com o simulador fechado. Ainda exige validação visual no jogo.
+
+O [plugin de missões BMAirMissions](missions-plugin/README.md) abre uma central compacta e a interface completa dentro do X-Plane 12.4.4+, usando o navegador integrado do SDK. Mantém a mesma carreira do tablet e do navegador; o servidor BM Air continua necessário. Compile com `npm run prepare:missions` e use **Plugins → BM Air - Missoes** após instalar. O painel compacto também pode ser acessado em `/cockpit`.
+
 Repositório: [bmsistemass/bmAir](https://github.com/bmsistemass/bmAir). Relate problemas em [Issues](https://github.com/bmsistemass/bmAir/issues).
 
 - [Guia de instalação](docs/installation.md): download, requisitos, configuração, primeiro uso, atualização e solução de problemas.
@@ -213,15 +217,23 @@ Regras fictícias iniciais:
 | Regra | Valor |
 | --- | ---: |
 | Saldo inicial | R$ 5.000,00 |
-| Parcela fixa por contrato | R$ 180,00 |
-| Distância em linha geodésica | R$ 2,50/km |
-| Transporte de passageiro | R$ 90,00/pessoa |
+| Parcela fixa de carga | R$ 180,00 |
+| Distância no contrato de carga | R$ 2,50/km |
+| Passagem por passageiro | R$ 90,00/pessoa |
+| Bagagem | R$ 2,00/kg |
+| Hora sem passageiros (opcional) | R$ 650,00/h |
 | Transporte de carga | R$ 2,00/kg |
 | Operação por tempo em voo observado | R$ 220,00/h |
 
-Receita = fixa + distância × valor/km + passageiros × valor/pessoa + carga × valor/kg. Despesa = segundos observados em voo / 3600 × custo/hora. Lucro = receita − despesa. Valores são arredondados uma vez para centavos inteiros. A distância usa Haversine entre as referências dos aeroportos, não o trajeto voado.
+Em **Configurações**, a receita e as despesas ficam separadas:
 
-As regras, o pagamento e o transporte ficam congelados no aceite. Alterações posteriores valem para contratos futuros. O saldo inicial só pode ser alterado antes do primeiro contrato. O cancelamento não gera receita, mas lança a despesa do tempo já observado.
+- **Com passageiros:** somente `passageiros × passagem + kg de bagagem × tarifa de bagagem`. Não acrescenta parcela fixa, distância, carga ou cobrança por hora ao cliente. A bagagem total usa o peso por passageiro definido no perfil.
+- **Sem passageiros:** escolha **Contrato de carga** (`fixa + distância × valor/km + carga × valor/kg`) ou **Hora de voo** (`horas observadas × tarifa horária`). As modalidades não se somam. Reposicionamentos continuam sem receita.
+- **Despesas da aeronave:** operação por tempo observado, aluguel contratado, complemento do mínimo diário e multas continuam sendo descontados separadamente. Lucro = receita − despesas.
+
+Categoria e demanda ajustam a composição da receita; os cartões mostram esses fatores. No modo por hora, a oferta mostra uma estimativa pela distância e velocidade de planejamento de 180 km/h (perfil com até quatro assentos) ou 280 km/h (mais assentos). A receita final usa somente os segundos de voo observados. Pausas e intervalos sem telemetria não recebem crédito de tempo. Valores finais são arredondados para centavos inteiros. A distância usa Haversine entre as referências dos aeroportos, não o trajeto voado.
+
+As regras, as tarifas e o transporte ficam congelados no aceite. No modo por hora, o valor final acompanha o tempo efetivamente observado, usando a tarifa contratada; nos demais modos, o pagamento mantém a composição do aceite. Alterações posteriores valem para contratos futuros. Contratos antigos sem a nova composição mantêm seus valores originais. O saldo inicial só pode ser alterado antes do primeiro contrato. O cancelamento não gera receita, mas lança a despesa do tempo já observado.
 
 Conclusão, receita e custo são gravados na mesma transação `BEGIN IMMEDIATE`. Um índice limita a carreira a uma missão ativa; outro impede lançamentos repetidos da mesma espécie para a mesma missão. Uma missão terminal não pode ser liquidada novamente. Uma falha no lançamento reverte a conclusão e os créditos. SQLite usa WAL e mantém também o registro de eventos da missão.
 

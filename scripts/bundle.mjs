@@ -15,5 +15,5 @@ function add(file){file=path.resolve(file);if(ids.has(file))return ids.get(file)
  });modules[id]=`function(module,exports,__require){\n${source}\n}`;return id;
 }
 const entry=add('client/main.tsx');fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/app.js',`(()=>{const modules=[${modules.join(',\n')}],cache={};function __require(id){if(cache[id])return cache[id].exports;const m=cache[id]={exports:{}};modules[id](m,m.exports,__require);return m.exports;}__require(${entry});})();`);
-for(const name of ['index.html','style.css'])fs.copyFileSync('client/'+name,'dist/'+name);
+for(const name of ['index.html','style.css','cockpit.css'])fs.copyFileSync('client/'+name,'dist/'+name);
 console.log(`Cliente gerado: ${modules.length} módulos, ${(fs.statSync('dist/app.js').size/1024).toFixed(0)} KiB.`);

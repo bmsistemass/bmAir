@@ -12,9 +12,11 @@ import { flight, initialDemo, scenarios, type Scenario, type Frame } from './dem
 import type { Mode, State, Telemetry, ScheduleClock } from '../shared/model.js';
 import { missionTime } from '../shared/sim-time.js';
 import type { AirportDelayReason } from '../shared/schedule.js';
+import { Cockpit, cockpitText } from './cockpit.js';
 export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch; pluginTransport?: boolean } = {}) {
     mkdirSync(dataDir, { recursive: true });
     const stores = { career: new Store(resolve(dataDir, 'career.sqlite')), demo: new Store(resolve(dataDir, 'demo.sqlite')) };
+    const cockpit = new Cockpit();
     const engines = { career: new Engine(stores.career), demo: new Engine(stores.demo) };
     const boarding = { career: new Boarding(stores.career), demo: new Boarding(stores.demo) };
     const plugin = new PassengerPlugin(stores.career, options.pluginTransport !== false);
@@ -149,9 +151,15 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
                     send(res, 404, { error: 'Modo inválido.' });
                     return;
                 }
-                const mode: Mode = modeRaw, store = stores[mode], engine = engines[mode], action = parts.join('/');
+                const mode: Mode = modeRaw, store = stores[mode], engine = engines[mode];
+                let action = parts.join('/');
+                if ((action === 'cockpit' || action === 'cockpit-action') && mode !== 'career') {
+                    send(res, 404, { error: 'O painel nativo opera somente a carreira real.' }); return;
+                }
                 if (req.method === 'GET') {
-                    if (action === 'state')
+                    if (action === 'cockpit')
+                        send(res, 200, cockpit.view(state(mode), url.searchParams, id => store.events(id).map(e => ({ message: String(e.message) }))));
+                    else if (action === 'state')
                         send(res, 200, state(mode));
                     else if (parts[0] === 'events')
                         send(res, 200, store.events(parts[1]));
@@ -159,7 +167,14 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
                         send(res, 404, { error: 'Recurso não encontrado.' });
                     return;
                 }
-                const input = await body(req);
+                let input = await body(req);
+                let cockpitReturn: URLSearchParams | null = null;
+                if (action === 'cockpit-action') {
+                    const command = cockpit.consume(input, state(mode));
+                    action = command.action;
+                    input = command.input;
+                    cockpitReturn = new URLSearchParams({ tab: command.next ?? command.tab, page: String(command.next ? 0 : command.page) });
+                }
                 if (action === 'contracts-refresh') {
                     refreshMarket(mode,mode==='career'?Date.now():Math.max(virtualNow,Date.now()),true);
                 }
@@ -275,14 +290,14 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
                     send(res, 404, { error: 'Ação não encontrada.' });
                     return;
                 }
-                send(res, 200, state(mode));
+                send(res, 200, cockpitReturn ? cockpit.view(state(mode), cockpitReturn, id => store.events(id).map(e => ({ message: String(e.message) }))) : state(mode));
                 return;
             }
             if (req.method !== 'GET') {
                 send(res, 405, { error: 'Método não permitido.' });
                 return;
             }
-            const root = resolve('dist'), path = resolve(root, url.pathname === '/' ? 'index.html' : '.' + decodeURIComponent(url.pathname));
+            const root = resolve('dist'), path = resolve(root, url.pathname === '/' || url.pathname === '/cockpit' ? 'index.html' : '.' + decodeURIComponent(url.pathname));
             if (!path.startsWith(root + '/') || !existsSync(path)) {
                 send(res, 404, { error: 'Arquivo não encontrado. Execute npm run build.' });
                 return;
@@ -292,7 +307,8 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
             res.end(readFileSync(path));
         }
         catch (e) {
-            send(res, 400, { error: e instanceof Error ? e.message : String(e) });
+            const message = e instanceof Error ? e.message : String(e);
+            send(res, 400, { error: req.url?.includes('/cockpit') ? cockpitText(message) : message });
         }
     });
     return { server, stores, engines, boarding, plugin, xplane, state, start: () => { xplane.start(); plugin.start(); }, close: () => { plugin.close(); clearInterval(heartbeat); clearInterval(marketTimer); stopDemo(); xplane.stop(); server.close(); stores.career.close(); stores.demo.close(); } };

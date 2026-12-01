@@ -10,7 +10,7 @@ As ofertas de conexões saem do aeroporto atual e incluem dois ou três trechos 
 2. Em **Meu voo**, prepare a carga e valide a origem manualmente, ou embarque os passageiros e comece o táxi para validar a saída automaticamente. Depois, decole e cumpra as condições normais de chegada.
 3. Após a chegada validada, desembarque se houver passageiros. A tarifa da etapa é paga pelo fluxo normal.
 4. Em **Conexões**, use **Preparar próxima etapa**. O novo manifesto deve ser embarcado novamente na parada.
-5. Ao concluir a última etapa, receba um bônus de **15% da soma das tarifas contratadas**. O extrato identifica o bônus da sequência separadamente.
+5. Ao concluir a última etapa, receba um bônus de **15% da soma das receitas das etapas**. Em contratos por hora, usa as receitas efetivas conforme as horas observadas; enquanto houver etapas por voar, o bônus exibido é uma estimativa. O extrato identifica o bônus da sequência separadamente.
 
 Tarifas, demanda, regras de peso, combustível planejado, aeronave e taxa de aluguel ficam fixados para toda a sequência no aceite. Há apenas uma etapa ativa por vez; os próximos trechos ficam reservados no contrato, sem aparecer como ofertas independentes. O estado persiste após reiniciar. Uma etapa já iniciada usa a retomada normal; entre etapas, é necessário desembarcar antes de continuar.
 
@@ -19,6 +19,18 @@ Cancelar o voo ativo encerra a sequência e lança seus custos observados. Encer
 A programação prevista e os registros reais aparecem por etapa. O embarque pode acontecer antes da saída prevista. Espera aeroportuária observada amplia os limites das etapas seguintes; atrasos não justificados seguem a [tolerância e as perdas por atraso](schedules.md).
 
 A aeronave não pode ser trocada ou devolvida durante a sequência; o perfil físico também fica reservado. Manutenção é permitida entre trechos, após desembarcar. Não é possível aceitar contratos avulsos ou reposicionar até concluir ou encerrar a sequência.
+
+## Receita com e sem passageiros
+
+Em **Configurações → Receita com passageiros**, defina a passagem por pessoa e a bagagem por kg. Os voos que transportam passageiros recebem somente essas duas parcelas, ajustadas pelos fatores de categoria e demanda exibidos na oferta. Não somam parcela fixa, distância, tarifa de carga ou hora de voo à receita do cliente. A bagagem total é a quantidade de passageiros vezes o peso de bagagem por pessoa do perfil; preço e peso são configurações diferentes.
+
+Em **Receita sem passageiros**, escolha **Contrato de carga** ou **Hora de voo**. No primeiro, permanecem parcela fixa, distância e peso de carga. No segundo, recebe somente a tarifa horária contratada vezes as horas de voo observadas, com os fatores de categoria e demanda fixados no aceite. A opção horária nunca é aplicada quando há passageiros e não se soma à tarifa de carga. Reposicionamento continua sendo deslocamento da própria operação, sem receita.
+
+A oferta por hora mostra uma estimativa com velocidade de planejamento de 180 ou 280 km/h, conforme o perfil. Ao iniciar, a receita estimada acompanha o tempo registrado; no fechamento, a receita base, o bônus de encomenda expressa e sua eventual multa são calculados sobre o valor efetivo. O cancelamento não gera receita. Sequências conservam a modalidade e a tarifa de cada etapa; o bônus final de 15% usa as receitas efetivas das etapas concluídas.
+
+**Custo operacional por hora**, aluguel e complemento do mínimo diário permanecem despesas da aeronave em qualquer modalidade. Eles não são uma cobrança adicional de hora ao passageiro. **Meu voo → Receita do voo** e **Custos do voo** apresentam os lados separados.
+
+As configurações novas são acrescentadas sem refazer contratos aceitos ou histórico. Na atualização de uma configuração antiga, a tarifa de bagagem começa com o valor por kg de carga já configurado, podendo ser alterada independentemente. A modalidade sem passageiros começa como contrato de carga, preservando a escolha anterior; a tarifa opcional por hora começa em R$ 650. Novos bancos usam bagagem de R$ 2/kg. Todos esses valores são regras fictícias do jogo.
 
 ## Compra, aluguel e manutenção
 
