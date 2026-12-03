@@ -1,6 +1,9 @@
 import { distance, type Telemetry, type Mission } from '../shared/model.js';
-import { aircraftCatalog } from '../shared/operations.js';
-const demoAircraftPath = (m: Mission | null) => `Aircraft/Laminar Research${aircraftCatalog[m?.fleet?.model ?? 'c172'].pathSuffix}`;
+import { aircraftCatalog, aircraftSpec } from '../shared/operations.js';
+const demoAircraftPath = (m: Mission | null) => {
+    const spec = m?.fleet ? aircraftSpec(m.fleet) : aircraftCatalog.c172;
+    return spec.installedPath ?? `Aircraft/Laminar Research${spec.pathSuffix}`;
+};
 export type Scenario = 'normal' | 'wrong-destination' | 'pause' | 'disconnect' | 'stale' | 'jump' | 'hard-landing';
 export const scenarios: Scenario[] = ['normal', 'wrong-destination', 'pause', 'disconnect', 'stale', 'jump', 'hard-landing'];
 export interface Frame {

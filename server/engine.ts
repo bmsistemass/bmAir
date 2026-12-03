@@ -4,7 +4,7 @@ import { offerTime } from '../shared/contract-market.js';
 import { contractAccessError } from '../shared/career.js';
 import { airports } from './airports.js';
 import { fleetAssignment, selectedAircraft } from './fleet.js';
-import { aircraftCatalog } from '../shared/operations.js';
+import { aircraftSpec, matchesAircraft } from '../shared/operations.js';
 import { observeQuality } from './rating.js';
 import { airportDelayReasons, airportPhase, observeAirportWait, resetAirportObservation, type AirportDelayReason } from '../shared/schedule.js';
 import { Store, quote, loadError } from './store.js';
@@ -30,8 +30,8 @@ export class Engine {
             return;
         }
         const aircraft = selectedAircraft(this.store.db);
-        const expected = aircraftCatalog[aircraft.model];
-        if ((t.aircraftPath && !t.aircraftPath.endsWith(expected.pathSuffix)) || (!t.aircraftPath && aircraft.id !== 'starter-c172')) {
+        const expected = aircraftSpec(aircraft);
+        if ((t.aircraftPath && !matchesAircraft(t.aircraftPath, expected)) || (!t.aircraftPath && aircraft.id !== 'starter-c172')) {
             this.locationObservation = null;
             return;
         }
@@ -92,8 +92,8 @@ export class Engine {
         if (!t.onGround || distance(t, m.origin) > s.proximityKm)
             return 'Inicie no solo, próximo da origem.';
         if (m.fleet?.requireIdentity) {
-            const expected = aircraftCatalog[m.fleet.model];
-            if (!t.aircraftPath || !t.aircraftPath.endsWith(expected.pathSuffix)) return `Carregue ${expected.name} no simulador e aguarde a identificação da aeronave.`;
+            const expected = aircraftSpec(m.fleet);
+            if (!t.aircraftPath || !matchesAircraft(t.aircraftPath, expected)) return `Carregue ${expected.name} no simulador e aguarde a identificação da aeronave.`;
         }
         if (t.fuelKg !== null && s.emptyKg + s.pilotKg + m.loadKg + t.fuelKg > s.maxTakeoffKg)
             return 'Combustível observado excede o peso máximo com este transporte. Ajuste manualmente no simulador.';

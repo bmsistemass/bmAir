@@ -280,7 +280,7 @@ test('painéis da operação mostram conexões, custos, demanda, conquistas e au
     try {
         const state=app.state('demo'),props={state,busy:false,act:async()=>true,goToFlight:()=>{}};
         const fleet=renderToStaticMarkup(React.createElement(FleetPanel,props));
-        assert.match(fleet,/Comprar ou alugar/);assert.match(fleet,/Baron B58/);
+        assert.match(fleet,/Comprar, vender ou alugar/);assert.match(fleet,/Baron B58/);
         const connections=renderToStaticMarkup(React.createElement(JourneysPanel,props));
         assert.match(connections,/15%/);assert.match(connections,/disabled/);
         assert.match(renderToStaticMarkup(React.createElement(DemandPanel,{state})),/seis horas/);

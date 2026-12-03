@@ -18,6 +18,14 @@ struct PassengerModel {
 inline PassengerModel bundledPassenger(const std::string& pluginRoot,const std::string& reason){
     return {(std::filesystem::path(pluginRoot)/"assets/seated-passenger.obj").string(),false,reason,{},"bundled",""};
 }
+inline std::filesystem::path installationRoot(const std::string& acfPath){
+    auto folder=std::filesystem::path(acfPath).parent_path();
+    while(!folder.empty()&&folder!=folder.parent_path()){
+        if(folder.filename()=="Aircraft")return folder.parent_path();
+        folder=folder.parent_path();
+    }
+    return {};
+}
 // Worker thread only: inspect local resources, never copy aircraft art or call SDK.
 inline PassengerModel choosePassengerModel(const std::string& pluginRoot,const std::string& acfPath,bool compatible,
                                            const std::string& expectedNativeHash=nativeModelHash){
@@ -27,7 +35,8 @@ inline PassengerModel choosePassengerModel(const std::string& pluginRoot,const s
     // A deliberately imported model takes priority over the built-in C172 person.
     if(regular(fs::path(pluginRoot)/"assets/source.json"))return bundledPassenger(pluginRoot,"custom-assets");
     if(!compatible)return bundledPassenger(pluginRoot,"aircraft-not-matched");
-    const auto model=fs::path(acfPath).parent_path()/nativeModelPath;
+    const auto root=installationRoot(acfPath);
+    const auto model=root.empty()?fs::path(acfPath).parent_path()/nativeModelPath:(root/aircraft).parent_path()/nativeModelPath;
     const auto folder=model.parent_path();
     if(!regular(model)||(!regular(folder/"pilot.dds")&&!regular(folder/"pilot.png"))||!regular(folder/"pilot_NRM.png"))
         return bundledPassenger(pluginRoot,"native-model-or-texture-missing");
@@ -39,8 +48,7 @@ inline std::vector<PassengerModel> choosePassengerAppearances(const std::string&
     namespace fs=std::filesystem;
     const auto base=choosePassengerModel(pluginRoot,acfPath,compatible,expectedNativeHash);
     if(!base.aircraftNative)return {base};
-    auto root=fs::path(acfPath);
-    for(const auto& component:fs::path(aircraft)){(void)component;root=root.parent_path();}
+    const auto root=installationRoot(acfPath);
     const auto regular=[](const fs::path& path){std::error_code error;return fs::is_regular_file(path,error);};
     std::vector<PassengerModel> result;
     for(const auto& spec:specs){

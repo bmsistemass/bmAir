@@ -1,3 +1,4 @@
+import { passengerCapacity } from '../shared/passengers.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { airports } from '../shared/airports.js';
 import { careerView } from '../shared/career.js';
@@ -20,7 +21,7 @@ export function journeyOffers(db: DatabaseSync, at = Date.now(), clock?: Schedul
     const profile = readCareer(db), origin = airports.find(a => a.code === profile.locationAirportCode) ?? airports[0];
     const settings = JSON.parse(db.prepare('SELECT body FROM config WHERE id=1').get()!.body as string) as Settings;
     const payload = settings.maxTakeoffKg - settings.emptyKg - settings.pilotKg - settings.plannedFuelKg;
-    const passengers = Math.min(2, settings.seats - 1, Math.floor(payload / (settings.passengerKg + settings.baggageKg)));
+    const passengers = Math.min(passengerCapacity(settings.seats), Math.floor(payload / (settings.passengerKg + settings.baggageKg)));
     const cargo = Math.min(35, Math.floor(payload), settings.maxCargoKg);
     const nextSequence=journeys(db).reduce((max,j)=>Math.max(max,Number(j.id.slice(3))||0),0)+1;
     const nextId=`JN-${String(nextSequence).padStart(3,'0')}`;

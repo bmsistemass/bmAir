@@ -36,7 +36,7 @@ O cabeçalho oficial do SDK descreve a instância no referencial do CG da aerona
 ## Implementação do jogo
 
 - Tabelas adicionais `boarding` e `passenger_visual`, sem apagar ou recriar carreira, financeiro ou tempo geral de voo. Dados existentes de missões/economia não são reescritos para adicionar campos de embarque.
-- Manifesto por missão, passageiros identificados, bagagem/massa congeladas no aceite e ocupação de até três assentos. Piloto dianteiro esquerdo reservado.
+- Manifesto por missão, passageiros identificados, bagagem/massa congeladas no aceite e ocupação lógica de até seis assentos de passageiros, limitada ao perfil e ao peso da aeronave. Piloto reservado separadamente. A visualização 3D suporta três assentos do C172 compatível e cinco do Bonanza A36/A36 TN inspecionado, com encaixe do Bonanza ainda por conferir no simulador.
 - Embarque exige missão aceita e ainda não iniciada, conexão, telemetria válida, ausência de pausa/replay, solo, velocidade abaixo de dois nós e proximidade da origem.
 - Novas missões de passageiros exigem embarque antes de iniciar. Após o embarque, o motor registra a saída automaticamente ao observar a aeronave se movimentando a partir de 2 nós no solo da origem, dentro do raio configurado do aeroporto. O início manual permanece disponível. Estar parado após o embarque não marca saída; estar no destino não substitui a observação da saída na origem. Não há discriminação geométrica entre pista, pátio e taxiway. Missões antigas já iniciadas recebem manifesto legado sem bloquear seu progresso/retomada. Contratos antigos aceitos mas ainda não iniciados passam pelo embarque.
 - Carga não gera manifesto de passageiros nem máscara de instâncias.

@@ -339,6 +339,9 @@ test('HTTP de embarque: demo isolada, bloqueio de início e cancelamento no solo
         assert.equal(app.stores.career.manifest('CE-001'), null);
         assert.equal(app.stores.career.balance(), 500000);
         assert.equal((await request(app, '/api/career/passengers3d', 'POST', { enabled: true, limit: 4 })).status, 400);
+        assert.equal((await request(app, '/api/career/passengers3d', 'POST', { enabled: true, limit: 5 })).status, 200);
+        assert.equal(app.stores.career.visualConfig().limit, 5);
+        assert.equal((await request(app, '/api/career/passengers3d', 'POST', { enabled: true, limit: 6 })).status, 400);
     } finally { app.close(); rmSync(dir, { recursive: true }); }
 });
 
@@ -549,4 +552,68 @@ test('HTTP: horários previstos e reais, espera aeroportuária validada e perdas
         assert.equal(career.career.xp,0);assert.equal(career.balanceCents,500000);
         assert.equal(career.ledger.filter((l:any)=>l.kind==='late_fee').length,0);
     } finally {app.close();rmSync(dir,{recursive:true});}
+});
+
+test('HTTP: venda e compra usam valores do servidor, selecionam a nova e não repetem crédito', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bm-trading-http-')), app = createApp(dir, { pluginTransport: false });
+    try {
+        app.stores.demo.configure({ ...app.stores.demo.settings(), initialBalance: 19000 });
+        await request(app, '/api/demo/base', 'POST', { airportCode: 'SBFZ' });
+        const initial = app.state('demo');
+        for (const body of [
+            { action: 'trade', model: 'c172g1000' },
+            { action: 'trade', model: null, aircraftId: 'starter-c172' },
+            { action: 'trade', model: '__proto__', aircraftId: 'starter-c172' },
+            { action: 'trade', model: 'c172g1000', aircraftId: 'INVALID' },
+            { action: 'sell', aircraftId: 'starter-c172' },
+        ]) assert.equal((await request(app, '/api/demo/fleet', 'POST', body)).status, 400);
+        assert.equal((await request(app, '/api/demo/fleet', 'POST', { action: 'trade', model: 'c172g1000', aircraftId: 'starter-c172' }, 'https://outra-origem.test')).status, 403);
+        assert.deepEqual(app.state('demo').operations.fleet, initial.operations.fleet);
+        assert.deepEqual(app.stores.demo.ledger(), initial.ledger);
+        const result = await request(app, '/api/demo/fleet', 'POST', {
+            action: 'trade', model: 'c172g1000', aircraftId: 'starter-c172', price: 1, saleCents: 99999999, balanceCents: 99999999,
+        });
+        assert.equal(result.status, 200);
+        assert.equal(result.data.balanceCents, 0);
+        assert.equal(result.data.operations.fleet.aircraft.length, 1);
+        const aircraft = result.data.operations.fleet.aircraft[0];
+        assert.equal(aircraft.model, 'c172g1000');
+        assert.equal(result.data.operations.fleet.activeId, aircraft.id);
+        assert.equal(result.data.settings.hourlyCost, 240);
+        assert.equal(result.data.ledger.find((l: any) => l.kind === 'aircraft_sale').amountCents, 3600000);
+        assert.equal(result.data.ledger.find((l: any) => l.kind === 'aircraft_purchase').amountCents, -5500000);
+        const savedLedger = app.stores.demo.ledger();
+        assert.equal((await request(app, '/api/demo/fleet', 'POST', { action: 'trade', model: 'c172g1000', aircraftId: 'starter-c172' })).status, 400);
+        assert.equal((await request(app, '/api/demo/fleet', 'POST', { action: 'sell', aircraftId: 'starter-c172' })).status, 400);
+        assert.deepEqual(app.stores.demo.ledger(), savedLedger);
+        assert.equal(app.state('career').balanceCents, 500000);
+        assert.equal(app.state('career').operations.fleet.activeId, 'starter-c172');
+    } finally { app.close(); rmSync(dir, { recursive: true }); }
+});
+
+test('HTTP: venda avulsa credita o saldo e venda/troca exigem aeronave parada no solo', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bm-sale-http-')), app = createApp(dir, { pluginTransport: false });
+    try {
+        const store = app.stores.career;
+        store.chooseBase('SBFZ'); store.fleetAction('rent', 'c172g1000');
+        const before = store.balance(), ledger = store.ledger(), fleet = store.operations().fleet;
+        app.xplane.connection.connected = true;
+        for (const telemetry of [{ onGround: false, speedMps: 50 }, { onGround: true, speedMps: 5 }]) {
+            app.xplane.telemetry = { at: Date.now(), lat: -3.775, lon: -38.532, paused: false, replay: false, fuelKg: 100, ...telemetry };
+            for (const body of [{ action: 'sell', aircraftId: 'starter-c172' }, { action: 'trade', model: 'c172', aircraftId: 'starter-c172' }]) {
+                const denied = await request(app, '/api/career/fleet', 'POST', body);
+                assert.equal(denied.status, 400);
+                assert.match(denied.data.error, /Pare a aeronave/);
+            }
+        }
+        assert.deepEqual(store.ledger(), ledger);
+        assert.deepEqual(store.operations().fleet, fleet);
+        app.xplane.telemetry = { ...app.xplane.telemetry!, onGround: true, speedMps: 0 };
+        const result = await request(app, '/api/career/fleet', 'POST', { action: 'sell', aircraftId: 'starter-c172', saleCents: 1 });
+        assert.equal(result.status, 200);
+        assert.equal(result.data.balanceCents, before + 3600000);
+        assert.equal(result.data.operations.fleet.aircraft.length, 1);
+        assert.equal(result.data.operations.fleet.aircraft[0].ownership, 'rented');
+        assert.equal(app.state('demo').balanceCents, 500000);
+    } finally { app.close(); rmSync(dir, { recursive: true }); }
 });

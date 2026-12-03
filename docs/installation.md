@@ -102,7 +102,7 @@ Execute o BM Air no PC, mantenha PC e tablet na mesma rede local e deixe `HOST=0
 
 ## Passageiros 3D opcionais
 
-Missões e manifesto funcionam sem o plugin. O 3D é experimental, fica desativado por padrão e exige **Linux x86_64**, X-Plane **12.4.4 ou superior**, SDK oficial com `XPLMCreateInstanceEx`, g++, Python 3 e binutils. CMake 3.16+ é opcional. O adaptador aceita somente a variante analógica do C172 SP identificada pelo perfil/hash do projeto; outras variantes podem ser recusadas mesmo na mesma versão do simulador.
+Missões e manifesto funcionam sem o plugin. O 3D é experimental, fica desativado por padrão e exige **Linux x86_64**, X-Plane **12.4.4 ou superior**, SDK oficial com `XPLMCreateInstanceEx`, g++, Python 3 e binutils. CMake 3.16+ é opcional. O adaptador aceita a variante analógica do C172 SP e os Bonanza `MP_A36.acf`/`MP_A36_TN.acf` identificados pelos perfis/hashes do projeto; outras variantes podem ser recusadas mesmo na mesma versão do simulador.
 
 Depois de instalar essas ferramentas no sistema, execute na raiz do projeto:
 

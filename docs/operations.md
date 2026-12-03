@@ -32,7 +32,7 @@ A oferta por hora mostra uma estimativa com velocidade de planejamento de 180 ou
 
 As configurações novas são acrescentadas sem refazer contratos aceitos ou histórico. Na atualização de uma configuração antiga, a tarifa de bagagem começa com o valor por kg de carga já configurado, podendo ser alterada independentemente. A modalidade sem passageiros começa como contrato de carga, preservando a escolha anterior; a tarifa opcional por hora começa em R$ 650. Novos bancos usam bagagem de R$ 2/kg. Todos esses valores são regras fictícias do jogo.
 
-## Compra, aluguel e manutenção
+## Compra, venda, aluguel e manutenção
 
 O C172 inicial passa a integrar a frota como aeronave própria, sem custo de aquisição retroativo. Seu perfil configurado e o total de horas observado são preservados; o contador de manutenção começa em zero na migração.
 
@@ -42,10 +42,15 @@ O C172 inicial passa a integrar a frota como aeronave própria, sem custo de aqu
 | Cessna 172 SP G1000 | 1 | R$ 55.000 | R$ 700 | R$ 80/h | 20 h |
 | Van’s RV-10 | 2 | R$ 80.000 | R$ 900 | R$ 110/h | 20 h |
 | Cirrus SR22 | 2 | R$ 120.000 | R$ 1.200 | R$ 150/h | 20 h |
+| Beechcraft Bonanza A36 | 2 | R$ 140.000 | R$ 1.400 | R$ 180/h | 20 h |
 | Beechcraft Baron B58 | 3 | R$ 180.000 | R$ 1.800 | R$ 220/h | 15 h |
 | Lancair Evolution | 4 | R$ 280.000 | R$ 2.500 | R$ 320/h | 15 h |
 
-Em **Operação → Aluguel de aeronaves**, compare os seis modelos, alugue e depois abra **Frota → Usar aeronave**. Cada cartão separa a taxa inicial, o aluguel por hora, o mínimo diário e o custo operacional do perfil. O C172 usa aluguel de R$ 65/h e mínimo de 3 h por dia reservado: R$ 195 de aluguel mesmo parado. Um primeiro dia com apenas uma missão de uma hora custa R$ 600 de contratação + R$ 195 de aluguel mínimo + R$ 220 de operação = R$ 1.015, sem manutenção ou multas. Os botões indicam impedimentos de nível, saldo, localização ou contrato ativo.
+Em **Operação → Aluguel de aeronaves**, busque por nome ou arquivo ACF e compare os modelos disponíveis, alugue e depois abra **Frota → Usar aeronave**. Cada cartão separa a taxa inicial, o aluguel por hora, o mínimo diário e o custo operacional do perfil. O C172 usa aluguel de R$ 65/h e mínimo de 3 h por dia reservado: R$ 195 de aluguel mesmo parado. Um primeiro dia com apenas uma missão de uma hora custa R$ 600 de contratação + R$ 195 de aluguel mínimo + R$ 220 de operação = R$ 1.015, sem manutenção ou multas. Os botões indicam impedimentos de nível, saldo, localização ou contrato ativo.
+
+Ao iniciar, o backend percorre **Aircraft/** da instalação indicada por `BM_XPLANE_ROOT`. No Linux, também descobre a instalação pelo registro `~/.x-plane/x-plane_install_12.txt`. Reinicie o BM Air após instalar outra aeronave. O catálogo inclui os arquivos ACF de addons e variantes, com o caminho exibido para distinguir nomes iguais. As duas variantes locais do Bonanza são `MP_A36.acf` e `MP_A36_TN.acf`.
+
+Os pesos vazio, máximo e de combustível são importados do ACF em libras e convertidos para kg. Os demais valores são presets de planejamento e economia do jogo; confira os assentos e combustível em **Configurações** após selecionar o exemplar. Layouts desconhecidos começam somente com o piloto. O Bonanza A36 começa com seis assentos totais, portanto até cinco passageiros, sujeitos ao peso. Perfis importados, exemplares e identificação das missões ficam persistidos, mesmo quando a instalação não está acessível no próximo início.
 
 A tarifa por hora fica salva no exemplar ao contratar o aluguel. Alterações futuras no catálogo não mudam essa tarifa; cada missão também mantém a tarifa fixada no aceite. Aluguéis de versões anteriores recebem os termos atuais na primeira atualização, sem nova taxa ou cobrança retroativa. A frota exibe a tarifa contratada, inclusive quando a aeronave está em uso.
 
@@ -79,7 +84,7 @@ Carregue manualmente o modelo correspondente no X-Plane. Novas aeronaves comprad
 
 O Baron usa um perfil inicial de seis assentos totais, 1.828 kg vazio, 2.495 kg de peso máximo e 200 kg de combustível planejado. A capacidade efetiva depende dos pesos configurados; cinco passageiros podem exigir menos combustível planejado. Confira o avião e o balanceamento manualmente. A fonte e os limites do perfil estão em [sources.md](sources.md#frota-e-avaliação-do-voo).
 
-O manifesto oferece até cinco passageiros. Os dois assentos adicionais são identificadores lógicos no jogo. O plugin 3D mantém sua associação exclusiva ao C172 e recebe apenas sua máscara de três assentos; voos dos demais modelos não enviam uma máscara incompatível para o plugin.
+O manifesto e as ofertas de contratos, incluindo conexões, aceitam até seis passageiros. O perfil permite de um a sete assentos totais, reservando um ao piloto; o peso de pessoas, bagagem e combustível também limita a capacidade. Os assentos além dos três do C172 são identificadores lógicos no jogo. Após mudar o perfil ou a aeronave, use **Renovar ofertas** para gerar contratos com a capacidade atual. O plugin 3D usa perfis separados: três assentos no C172 analógico e cinco no Bonanza A36/A36 TN. No Bonanza, a fileira central fica voltada para trás; piloto dianteiro esquerdo reservado. O limite visual pode ser 1, 3 ou 5 (este último no Bonanza). As coordenadas foram estimadas pela geometria local de `Seats.obj` e precisam de conferência na cabine. Os demais modelos mantêm somente o manifesto.
 
 A manutenção custa:
 
@@ -92,9 +97,15 @@ A manutenção custa:
 
 As horas são acumuladas pelo mesmo fluxo de telemetria válida, sem pausa, replay ou intervalos perdidos. A liquidação da missão não conta novamente as horas já registradas pelo contador geral. A revisão zera apenas o intervalo de serviço e conserva as horas totais. Atingir o intervalo impede aceitar o próximo voo ou etapa, mas não interrompe uma missão já aceita. Não altera falhas ou manutenção real do X-Plane.
 
-Gerencie a frota sem missão ativa ou passageiros pendentes. Com o simulador conectado, a aeronave precisa estar parada no solo. Sem conexão, o gerenciamento usa a localização persistida do jogo. Para devolver um aluguel, selecione outra aeronave e mantenha o exemplar alugado no aeroporto atual. Aeronaves próprias não são vendidas nesta versão.
+Gerencie a frota sem missão ativa ou passageiros pendentes. Com o simulador conectado, a aeronave precisa estar parada no solo. Sem conexão, o gerenciamento usa a localização persistida do jogo. Para devolver um aluguel, selecione outra aeronave e mantenha o exemplar alugado no aeroporto atual. A venda de aeronaves próprias, incluindo o C172 inicial, é feita em **Operação → Frota**, com crédito de **80% do preço de catálogo**. O valor é uma regra fictícia do jogo, sem depreciação por horas. Aeronaves alugadas devem ser devolvidas e não geram receita de venda. A aeronave vendida deve estar no aeroporto atual confirmado, com base definida, sem missão, sequência ou passageiros pendentes.
 
-Saldo, aquisição, manutenção e atualização da frota são transacionais. Falhas não deixam cobranças parciais. Uma devolução repetida não cobra novamente; solicitar revisão sem horas de serviço também não gera novo débito.
+Para substituir a aeronave atual, escolha **Vender atual e comprar** no modelo desejado do mercado. A confirmação mostra preço de compra, valor de venda, diferença e saldo final. O saldo disponível somado à venda precisa cobrir o preço da nova aeronave, e o nível do piloto precisa liberar o modelo. A nova aeronave fica selecionada automaticamente, com seu perfil e contadores novos. As configurações econômicas e o tempo total de voo da carreira são preservados. Carregue o modelo manualmente no X-Plane após a troca.
+
+A frota mantém sempre uma aeronave selecionada. A venda avulsa da atual seleciona outra aeronave no mesmo aeroporto (própria ou alugada); quando não existe outra, use **Vender atual e comprar** para substituir a única aeronave em uma operação. A compra avulsa continua acrescentando o exemplar à frota, sem trocar automaticamente a seleção.
+
+Compra e venda aparecem separadamente no extrato como `aircraft_purchase` e `aircraft_sale`. O histórico de voos e os pagamentos anteriores são preservados mesmo após vender o exemplar. Repetir a venda ou reenviar uma troca já concluída não gera novo crédito.
+
+Saldo, aquisição, venda, seleção, manutenção e atualização da frota são transacionais. Na troca, crédito da venda, débito da compra, seleção e remoção são gravados juntos; falhas não deixam cobranças parciais nem vendem a aeronave atual. Uma devolução repetida não cobra novamente; solicitar revisão sem horas de serviço também não gera novo débito.
 
 ## Avaliação do voo
 

@@ -1,5 +1,9 @@
 # BM Air Passengers — protótipo Linux opcional
 
+**Atualização de 02/12/2026:** suporte adicionado ao Bonanza A36 e A36 Turbo Normalized instalado em `Aircraft/Mods/Bonanza V35/`, com até cinco passageiros 3D. A fileira central usa rotação de 180 graus. Posições e CG vêm dos ACF e da geometria de `objects/Seats.obj`, com os dados registrados em `profiles/bonanza-a36.json` e `profiles/bonanza-a36-tn.json`. O piloto permanece livre. As posições do Bonanza ainda exigem conferência visual dentro do X-Plane.
+
+Para usar, atualize o plugin com o simulador fechado, reinicie o BM Air, selecione a variante correspondente na frota, carregue-a no X-Plane e registre o embarque. Em **Meu voo**, ative 3D e selecione o limite de 1, 3 ou 5 passageiros. O C172 conserva o limite máximo de três. O manifesto determina quantas pessoas aparecem; selecionar cinco não cria passageiros fora da missão.
+
 **Estado atualizado em 25/11/2026:** o usuário confirmou o encaixe do personagem do C172. Esta revisão adiciona três aparências de personagens já instalados no simulador, com escolha estável por missão e modelos distintos entre os assentos. Os modelos novos ainda precisam de conferência na cabine. O módulo está em `plugin/build/BMAirPassengers/lin_x64/BMAirPassengers.xpl` e o pacote completo em `plugin/build/BMAirPassengers-linux-x86_64.tar.gz`. Veja as [variações e o comando de atualização](../docs/3d-passenger-variations-2026-11-25.md). Não instale os doubles de teste como SDK. O recurso fica desativado por padrão no BM Air; embarque e manifesto funcionam sem ele.
 
 A abordagem é um plugin com associação nativa ao interior do avião. Não altera o ACF e não usa a Web API para inserir geometria. O SDK 4.4 documenta `XPLMCreateInstanceEx` com `xplm_CoordSpace_AircraftInterior`; a biblioteca do X-Plane instalado exporta essa função. O SDK exige X-Plane 12.4.4 ou superior.
@@ -8,17 +12,23 @@ Fontes oficiais: [SDK](https://developer.x-plane.com/sdk/), [downloads](https://
 
 ## Compatibilidade e modelo
 
-Somente `Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP.acf`, variante analógica inspecionada, com SHA-256 `486d0151a8d340eb721ea98745c7c26d730b5a1979e66ca31ce7a1e893588694`.
+Perfis identificados por caminho e SHA-256:
+
+- `Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP.acf`: três assentos de passageiros.
+- `Aircraft/Mods/Bonanza V35/MP_A36.acf`: cinco assentos de passageiros.
+- `Aircraft/Mods/Bonanza V35/MP_A36_TN.acf`: cinco assentos de passageiros.
+
+Os hashes e coordenadas estão nos JSON de `profiles/`; a geração mantém os identificadores TypeScript e C++ sincronizados. Uma variante modificada ou fora desses caminhos é recusada.
 
 G1000, hidroavião, SR22, cópias modificadas e outras aeronaves são recusados pelo adaptador visual. O manifesto continua disponível. Identificação pelo SDK usa o índice 0 (aeronave do usuário); o hash é calculado em uma thread de trabalho. A leitura REST adicional do caminho usa o dataref comprovado no catálogo local `sim/aircraft/view/acf_relative_path`, tipo `data`, decodificado de base64.
 
-Por padrão o plugin procura três personagens instalados: jaqueta escura do SF50, roupa verde do Aerolite e jaqueta com emblemas do S-76. Carrega os objetos diretamente, com hash e texturas verificados. Um deslocamento estável por carreira/missão distribui o catálogo entre os assentos; mudanças de revisão e limite visual não alteram a aparência do mesmo passageiro. Cada modelo tem sua origem no perfil, enquanto as coordenadas dos assentos do C172 permanecem iguais. Os personagens ainda possuem acessórios de aviação e poses originais.
+Por padrão o plugin procura três personagens instalados: jaqueta escura do SF50, roupa verde do Aerolite e jaqueta com emblemas do S-76. Carrega os objetos diretamente, com hash e texturas verificados. Um deslocamento estável por carreira/missão distribui o catálogo entre os assentos; mudanças de revisão e limite visual não alteram a aparência do mesmo passageiro. Cada personagem conserva sua origem; cada aeronave usa suas próprias coordenadas de assentos e CG. O modelo base do C172 é localizado a partir da raiz do simulador mesmo quando o Bonanza está carregado. Os personagens ainda possuem acessórios de aviação e poses originais.
 
 Se uma variante estiver ausente ou alterada, o catálogo inclui o modelo do C172 como fallback. Falha ao carregar um assento tenta o C172 e depois o modelo simples, sem substituir os outros personagens. Modelos importados explicitamente continuam tendo prioridade. Nenhum recurso proprietário é copiado para o projeto ou para o pacote.
 
 `assets/seated-passenger.obj` continua como fallback: **OBJ8 do X-Plane** próprio, com 488 triângulos e paleta simples. Licença CC0-1.0 e origem em `assets/LICENSE.txt`. Um modelo importado em `assets/source.json` tem prioridade sobre o personagem do C172. Criar `simple-model.mode` na pasta do plugin força o modelo do pacote; remova com o simulador fechado para voltar à seleção automática. O código C++ usa licença MIT.
 
-`assets/passenger-preview.png` é uma renderização externa da geometria, **não** uma imagem do simulador. O perfil JSON guarda as estimativas dos três assentos de passageiro, os eixos e o CG de referência. A geração sincroniza os identificadores TypeScript e C++:
+`assets/passenger-preview.png` é uma renderização externa da geometria, **não** uma imagem do simulador. Os perfis JSON guardam as estimativas dos assentos de passageiro, os eixos e o CG de referência. A geração sincroniza os identificadores TypeScript e C++:
 
 ```bash
 python3 scripts/generate-plugin-profile.py
@@ -63,7 +73,7 @@ Somente depois de compilar com o SDK oficial:
 5. Faça curvas, subida, descida e um trajeto suficiente para mudanças de coordenadas locais. O passageiro deve acompanhar o avião sem deslizar. Esta etapa de observação **ainda não foi realizada** nesta entrega.
 6. Se o passageiro flutuar ou atravessar partes da cabine, ajuste as coordenadas no JSON de perfil, gere novamente e recompile. As posições foram estimadas por inspeção geométrica; não estão calibradas visualmente.
 7. Depois de conferir a prova, feche o simulador e remova `proof.mode`. Reabra o X-Plane, execute o BM Air atualizado, registre um embarque e ative o 3D experimental em Meu voo. O limite inicial continua sendo **um** personagem.
-8. Só depois de verificar o primeiro assento, selecione até três no limite visual. Confira os assentos traseiros da mesma forma. O assento dianteiro esquerdo nunca é ocupado por este plugin.
+8. Só depois de verificar o primeiro assento, selecione até três no C172 ou até cinco no Bonanza no limite visual. Confira os assentos traseiros da mesma forma. O assento dianteiro esquerdo nunca é ocupado por este plugin.
 
 O backend não mostra “personagens visíveis” pelo envio de um comando. “Confirmado pelo plugin” exige revisão, carreira, missão, arquivo ACF, hash e máscara de assentos correspondentes; isso confirma chamadas de criação/posicionamento, **não pixels observados**.
 
@@ -77,7 +87,7 @@ UDP v1 é restrito a `127.0.0.1:39072` no backend. O plugin usa porta local efê
 - Revisões repetidas não recriam instâncias; estados antigos ou com conteúdo diferente na mesma revisão são recusados. O plugin envia ACK somente após as instâncias esperadas existirem e receberem posição.
 - Desconexão temporária do backend conserva o último estado e os passageiros durante o voo. O indicador no BM Air expira em três segundos e volta a sincronizar ao receber ACK atual.
 - Cancelamento com remoção pendente mantém a ocupação. O backend e o plugin adiam a remoção até a parada no solo. Desativar 3D explicitamente é uma preferência visual, sem mudar a missão.
-- Troca de aeronave destrói instâncias e libera o objeto, invalidando cargas antigas. Aeronave incompatível nunca recebe as posições do C172.
+- Troca de aeronave destrói instâncias e libera o objeto, invalidando cargas antigas. Aeronave incompatível nunca recebe posições de outro perfil. A troca de aeronave também invalida o comando anterior e callbacks pendentes dos cinco assentos.
 - O carregamento assíncrono do SDK não pode ser cancelado. No Linux, o módulo é mantido mapeado com `RTLD_NODELETE`, obtido pela thread antes de solicitar carga, para que um callback tardio possa liberar o objeto com segurança após a desativação. Instâncias, flight loop e rede são encerrados; o mapeamento de código fica até fechar o X-Plane. O descarregamento real continua na lista de validação pendente.
 
 ## Remover

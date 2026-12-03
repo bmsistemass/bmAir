@@ -46,15 +46,15 @@ std::atomic<bool> running{false};
 std::thread worker;
 std::string pluginRoot,binaryPath,systemRoot;
 XPLMFlightLoopID loopId=nullptr;
-std::array<XPLMObjectRef,3> objects{};
-std::array<XPLMInstanceRef,3> instances{};
+std::array<XPLMObjectRef,maxVisualSeats> objects{};
+std::array<XPLMInstanceRef,maxVisualSeats> instances{};
 XPLMDataRef onGround=nullptr,speed=nullptr,paused=nullptr,replay=nullptr,cgX=nullptr,cgZ=nullptr;
 uint64_t loadEpoch=0;
 bool enabled=false,proofStarted=false;
-std::array<bool,3> loading{},loadFailed{};
-std::array<PassengerModel,3> activeModels{};
-std::array<std::string,3> requestedPaths{};
-std::array<uint64_t,3> generations{};
+std::array<bool,maxVisualSeats> loading{},loadFailed{};
+std::array<PassengerModel,maxVisualSeats> activeModels{};
+std::array<std::string,maxVisualSeats> requestedPaths{};
+std::array<uint64_t,maxVisualSeats> generations{};
 struct LoadRequest {uint64_t epoch,generation;unsigned seat;};
 // XPLMLoadObjectAsync cannot be cancelled. Linux NODELETE keeps a late callback's
 // code/static storage valid after plugin stop. SDK objects still release on main.
@@ -85,13 +85,14 @@ void network(){
         Shared s;{std::lock_guard<std::mutex> lock(mutex);s=shared;}
         if(s.planeEpoch!=s.hashEpoch&&!s.fullPath.empty()){
             const auto hash=digest(s.fullPath);
-            const auto models=choosePassengerAppearances(pluginRoot,s.fullPath,s.relativePath==aircraft&&hash==acfHash);
+            const auto models=choosePassengerAppearances(pluginRoot,s.fullPath,aircraftVisualProfile(s.relativePath,hash)!=nullptr);
             std::lock_guard<std::mutex> lock(mutex);
             if(shared.planeEpoch==s.planeEpoch){shared.checkedHash=hash;shared.checkedPath=s.fullPath;shared.model=models.front();shared.appearances=models;shared.hashEpoch=s.planeEpoch;}
         }
         if(std::chrono::steady_clock::now()>=next){
             std::ostringstream out;
-            out<<"HELLO 1 "<<s.nonce<<' '<<(s.career.empty()?"-":s.career)<<' '<<s.revision<<' '<<hex(s.mission)<<' '<<profile<<' '<<hex(s.relativePath)<<' '<<(s.checkedHash.empty()?"-":s.checkedHash)<<' '<<s.rendered<<' '<<s.status;
+            const auto* selected=aircraftVisualProfile(s.relativePath,s.checkedHash);
+            out<<"HELLO 1 "<<s.nonce<<' '<<(s.career.empty()?"-":s.career)<<' '<<s.revision<<' '<<hex(s.mission)<<' '<<(selected?selected->id:"-")<<' '<<hex(s.relativePath)<<' '<<(s.checkedHash.empty()?"-":s.checkedHash)<<' '<<s.rendered<<' '<<s.status;
             const auto packet=out.str();sendto(fd,packet.data(),packet.size(),0,reinterpret_cast<sockaddr*>(&backend),sizeof(backend));
             next=std::chrono::steady_clock::now()+std::chrono::milliseconds(500);
         }
@@ -101,7 +102,7 @@ void network(){
         if(n<=0||n>2048||sender.sin_addr.s_addr!=htonl(INADDR_LOOPBACK)||sender.sin_port!=htons(39072))continue;
         Command command;if(!parse(std::string(bytes,n),s.nonce,command))continue;
         std::lock_guard<std::mutex> lock(mutex);
-        if(shared.hasCommand&&command.career==shared.command.career){
+        if(shared.hasCommand&&command.career==shared.command.career&&command.profileId==shared.command.profileId){
             if(command.revision<shared.command.revision)continue;
             if(command.revision==shared.command.revision&&!same(command,shared.command))continue;
         }
@@ -116,7 +117,7 @@ void clearSlot(unsigned i){
     if(objects[i]){XPLMUnloadObject(objects[i]);objects[i]=nullptr;}
     activeModels[i]={};requestedPaths[i].clear();
 }
-void clearObjects(){++loadEpoch;for(unsigned i=0;i<3;++i)clearSlot(i);}
+void clearObjects(){++loadEpoch;for(unsigned i=0;i<maxVisualSeats;++i)clearSlot(i);}
 void loaded(XPLMObjectRef loadedObject,void* ref){
     std::unique_ptr<LoadRequest> request(static_cast<LoadRequest*>(ref));const auto i=request->seat;
     if(!enabled||request->epoch!=loadEpoch||request->generation!=generations[i]){if(loadedObject)XPLMUnloadObject(loadedObject);return;}
@@ -140,23 +141,25 @@ void planeChanged(){
     shared.fullPath=full;shared.relativePath=relative;shared.checkedHash.clear();shared.checkedPath.clear();shared.planeEpoch++;
     shared.model={};
     shared.appearances.clear();
+    shared.hasCommand=false;shared.command=Command{};
     shared.rendered=0;shared.status="checking_aircraft";
 }
 float update(float,float,int,void*){
     if(!enabled)return 0;
     Shared s;{std::lock_guard<std::mutex> lock(mutex);s=shared;}
-    const bool compatible=s.relativePath==aircraft&&s.checkedPath==s.fullPath&&s.checkedHash==acfHash&&s.hashEpoch==s.planeEpoch;
+    const auto* selected=aircraftVisualProfile(s.relativePath,s.checkedHash);
+    const bool compatible=selected&&s.checkedPath==s.fullPath&&s.hashEpoch==s.planeEpoch;
     std::string status="waiting";
     Command cmd=s.command;bool have=s.hasCommand;
     const bool stationary=onGround&&speed&&paused&&replay&&XPLMGetDatai(onGround)==1&&XPLMGetDataf(speed)<1.02888889f&&XPLMGetDatai(paused)==0&&XPLMGetDatai(replay)==0;
     if(s.proof){
         if(compatible&&stationary)proofStarted=true;
-        cmd={"proof","PROOF",1,proofStarted?1u:0u,1,true};have=true;
+        cmd={"proof","PROOF",1,proofStarted?1u:0u,1,true,selected?selected->id:profile};have=true;
     }
     const bool careerConflict=!s.career.empty()&&cmd.career!=s.career&&!stationary;
     const unsigned target=have?visualMask(cmd):s.rendered;
     if(!s.workerState.empty()){status=s.workerState;}
-    else if(!compatible){destroyInstances();status=s.hashEpoch==s.planeEpoch?"incompatible":"checking_aircraft";}
+    else if(!compatible||(have&&cmd.profileId!=selected->id)){destroyInstances();status=s.hashEpoch==s.planeEpoch?"incompatible":"checking_aircraft";}
     else if(!s.pinned){destroyInstances();status="pin_error";}
     else if(careerConflict){status="career_change_airborne";}
     else if(!have){status="waiting";}
@@ -170,7 +173,7 @@ float update(float,float,int,void*){
             // the cabin, hold the yoke pose neutral and do not follow controls.
             const char* nativeRefs[]={"sim/graphics/view/view_is_external","sim/cockpit2/controls/yoke_pitch_ratio","sim/cockpit2/controls/yoke_roll_ratio","sim/flightmodel/forces/g_nrml","sim/flightmodel/controls/ldruddef",nullptr};
             const float data[]={1.f,0.f,0.f,1.f,0.f};
-            for(unsigned i=0;i<3;i++){
+            for(unsigned i=0;i<maxVisualSeats;i++){
                 if(!(target&(1u<<i))){if(instances[i]){XPLMDestroyInstance(instances[i]);instances[i]=nullptr;}continue;}
                 const auto desired=s.appearances.empty()?(s.model.path.empty()?bundledPassenger(pluginRoot,"default"):s.model):appearanceForSeat(s.appearances,cmd.career,cmd.mission,i);
                 if(requestedPaths[i]!=desired.path){clearSlot(i);activeModels[i]=desired;requestedPaths[i]=desired.path;}
@@ -189,15 +192,16 @@ float update(float,float,int,void*){
                 }
                 if(!instances[i]){instanceError=true;continue;}
                 XPLMDrawInfo_t position{};position.structSize=sizeof(position);
-                position.x=seats[i].x-(cgX?XPLMGetDataf(cgX):0.f);
-                position.y=seats[i].y-referenceCgY;
-                position.z=seats[i].z-referenceCgZ-(cgZ?XPLMGetDataf(cgZ):0.f);
+                position.heading=selected->positions[i].heading;
+                position.x=selected->positions[i].x-(cgX?XPLMGetDataf(cgX):0.f);
+                position.y=selected->positions[i].y-selected->cgY;
+                position.z=selected->positions[i].z-selected->cgZ-(cgZ?XPLMGetDataf(cgZ):0.f);
                 XPLMInstanceSetPosition(instances[i],&position,data);
             }
         }
         status=objectError?"object_error":instanceError?"instance_error":pending?"loading":"confirmed";
     }
-    unsigned rendered=0;for(unsigned i=0;i<3;i++)if(instances[i])rendered|=1u<<i;
+    unsigned rendered=0;for(unsigned i=0;i<maxVisualSeats;i++)if(instances[i])rendered|=1u<<i;
     {std::lock_guard<std::mutex> lock(mutex);shared.rendered=rendered;shared.status=status;
      if(have&&!careerConflict&&compatible&&status=="confirmed"&&rendered==target){shared.career=cmd.career;shared.mission=cmd.mission;shared.revision=cmd.revision;}}
     static std::string lastStatus,lastWorkerError;

@@ -1,3 +1,4 @@
+import { passengerCapacity } from '../shared/passengers.js';
 import React from 'react';
 import { categoryOf, contractAccessError, missionCategories, type CareerView } from '../shared/career.js';
 import { money, type Mission, type Settings } from '../shared/model.js';
@@ -8,7 +9,7 @@ import { RevenueDetails } from './revenue-panel.js';
 export function Contract({ m, s, career, disabled, accept, now }: { m: Mission; s: Settings; career?: CareerView; disabled: boolean; accept: () => void; now?: number | null }) {
     const category = missionCategories[categoryOf(m)];
     const expired = m.status==='expired'||(now!=null&&offerExpired(m,now));
-    const error = expired ? 'Oferta expirada. Escolha uma das novas missões.' : (career ? contractAccessError(m, career) : null) ?? (m.passengers > s.seats - 1 ? 'Assentos insuficientes' : m.totalKg > s.maxTakeoffKg ? 'Peso acima do perfil' : m.cargoKg > s.maxCargoKg ? 'Carga acima do perfil' : null);
+    const error = expired ? 'Oferta expirada. Escolha uma das novas missões.' : (career ? contractAccessError(m, career) : null) ?? (m.passengers > passengerCapacity(s.seats) ? 'Assentos insuficientes' : m.totalKg > s.maxTakeoffKg ? 'Peso acima do perfil' : m.cargoKg > s.maxCargoKg ? 'Carga acima do perfil' : null);
     const remaining = m.offer&&now!=null ? Math.max(0, Math.ceil((m.offer.expiresAt-offerTime(m,now))/60000)) : null;
     return <section className="card contract"><div className="section-head"><span className="badge">{category.label.toUpperCase()}</span><small>{m.id}</small></div>
         <div className="route"><div><strong>{m.origin.code}</strong><span>{m.origin.city}</span></div><div className="route-line"><span>✈</span></div><div><strong>{m.destination.code}</strong><span>{m.destination.city}</span></div></div>

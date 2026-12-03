@@ -1,0 +1,91 @@
+{
+  "id": "bonanza-a36",
+  "aircraftPath": "Aircraft/Mods/Bonanza V35/MP_A36.acf",
+  "acfSha256": "b785004d46db1dfc915166ac6a579cfb6cc3774cc6d582fbf69742a35a8849f4",
+  "minimumXplane": 12440,
+  "minimumSdk": 440,
+  "coordinateSpace": "xplm_CoordSpace_AircraftInterior",
+  "referenceCgMeters": {
+    "y": -0.2133599963424,
+    "z": 2.4444961395984
+  },
+  "seats": [
+    {
+      "id": "front-right",
+      "x": 0.245,
+      "y": -0.3,
+      "z": 2.82,
+      "heading": 0
+    },
+    {
+      "id": "rear-left",
+      "x": -0.235,
+      "y": -0.335,
+      "z": 3.3,
+      "heading": 180
+    },
+    {
+      "id": "rear-right",
+      "x": 0.235,
+      "y": -0.335,
+      "z": 3.3,
+      "heading": 180
+    },
+    {
+      "id": "aft-left",
+      "x": -0.19,
+      "y": -0.51,
+      "z": 4.76,
+      "heading": 0
+    },
+    {
+      "id": "aft-right",
+      "x": 0.195,
+      "y": -0.51,
+      "z": 4.76,
+      "heading": 0
+    }
+  ],
+  "seatCoordinates": "OBJ aircraft reference meters; subtract ACF reference CG and live lateral/longitudinal offsets. Middle row faces aft.",
+  "geometryEvidence": {
+    "seatsObjSha256": "7604537a25d1da06f6ad272b3bf7a41c063146626d2882b9726eb49f0850afe5",
+    "frontCushionBounds": {
+      "y": [
+        -0.41,
+        -0.26
+      ],
+      "z": [
+        2.373,
+        2.9
+      ]
+    },
+    "middleCushionBounds": {
+      "y": [
+        -0.444,
+        -0.319
+      ],
+      "z": [
+        3.137,
+        3.657
+      ]
+    },
+    "aftCushionBounds": {
+      "y": [
+        -0.628,
+        -0.499
+      ],
+      "z": [
+        4.428,
+        4.879
+      ]
+    },
+    "attachmentOffsetMeters": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    }
+  },
+  "visualValidation": "pending-in-simulator",
+  "defaultVisualLimit": 1,
+  "notes": "Seat positions estimated from installed Seats.obj cushions, backrests and headrests. Pilot front-left reserved. Middle row heading 180. Uses verified installed C172/SF50/Aerolite/S76 characters without bundling aircraft artwork; cabin fit needs observation in X-Plane."
+}

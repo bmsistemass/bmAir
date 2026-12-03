@@ -34,6 +34,11 @@ int main(int argc,char** argv){
  assert(a!=b&&a!=c&&b!=c);assert(appearanceForSeat(catalog,"career","CE-001",0).id==a);
  put(root/specs[1].path,"modified object");catalog=choosePassengerAppearances(plugin.string(),acf.string(),true,hash,specs);
  assert(catalog.size()==3);assert(catalog[0].id=="alpha"&&catalog[1].id=="gamma"&&catalog[2].id=="cessna-native");
+ const auto bonanza=root/"Aircraft/Mods/Bonanza V35/MP_A36.acf";
+ const auto bonanzaBase=choosePassengerModel(plugin.string(),bonanza.string(),true,hash);
+ assert(bonanzaBase.aircraftNative&&bonanzaBase.path==pilot.string());
+ const auto bonanzaCatalog=choosePassengerAppearances(plugin.string(),bonanza.string(),true,hash,specs);
+ assert(bonanzaCatalog.size()==3&&bonanzaCatalog[0].id=="alpha");
  put(plugin/"simple-model.mode","");catalog=choosePassengerAppearances(plugin.string(),acf.string(),true,hash,specs);assert(catalog.size()==1&&!catalog[0].aircraftNative);
  fs::remove_all(root);
  std::cout<<"Passenger model: native file/hash/textures, custom priority, three distinct stable appearances and missing-variant fallback passed\n";

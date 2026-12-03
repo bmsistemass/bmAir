@@ -86,7 +86,7 @@ int main(){
   shared.appearances.push_back({path,true,"fixture",origin,"person-"+std::to_string(i),shared.model.path});
  }
  shared.command={"career","CE-001",5,7,3,true};update(0,0,0,nullptr);
- std::set<std::string> ids;for(const auto& m:activeModels)ids.insert(m.id);assert(ids.size()==3&&shared.rendered==7&&shared.status=="confirmed");
+ std::set<std::string> ids;for(unsigned i=0;i<3;++i)ids.insert(activeModels[i].id);assert(ids.size()==3&&shared.rendered==7&&shared.status=="confirmed");
  const auto count=created;const auto loads=loadPaths.size();update(0,0,0,nullptr);shared.command.revision++;update(0,0,0,nullptr);assert(created==count&&loadPaths.size()==loads);
  // Only one failed variant falls back; the other appearances remain distinct.
  const auto failedPath=activeModels[0].path;clearObjects();failPaths={failedPath,shared.model.path};update(0,0,0,nullptr);
@@ -105,6 +105,34 @@ int main(){
  clearObjects();deferLoads=true;update(0,0,0,nullptr);previous=pending;pending.clear();clearObjects();
  for(const auto& p:previous){p.callback(makeObject(p.path),p.ref);}
  for(auto object:objects){assert(!object);}
+ // Bonanza profiles use five seats, their own CG and aft-facing middle row.
+ clearObjects();deferLoads=false;shared.appearances.clear();shared.model=bundledPassenger(pluginRoot,"fixture");
+ for(const auto& aircraftProfile:visualProfiles){
+  if(aircraftProfile.seatCount!=5)continue;
+  shared.relativePath=aircraftProfile.path;shared.checkedHash=aircraftProfile.hash;
+  shared.fullPath="/tmp/bonanza.acf";shared.checkedPath=shared.fullPath;shared.planeEpoch=shared.hashEpoch=20;
+  shared.hasCommand=true;shared.command={"career","BONANZA",30,31,5,true,aircraftProfile.id};
+  const auto start=positions.size();update(0,0,0,nullptr);
+  assert(shared.status=="confirmed"&&shared.rendered==31&&positions.size()==start+5);
+  for(unsigned i=0;i<5;++i){const auto& position=positions[start+i];const auto& seat=aircraftProfile.positions[i];
+   assert(close(position.x,seat.x)&&close(position.y,seat.y-aircraftProfile.cgY)&&close(position.z,seat.z-aircraftProfile.cgZ));
+   assert(close(position.heading,(i==1||i==2)?180.f:0.f));
+  }
+  const auto beforeRepeat=created;update(0,0,0,nullptr);assert(created==beforeRepeat);
+  shared.command.limit=3;shared.command.revision++;update(0,0,0,nullptr);assert(shared.rendered==7);
+  shared.command.limit=5;shared.command.revision++;update(0,0,0,nullptr);assert(shared.rendered==31);
+  ground=false;shared.command.mask=0;shared.command.mission="";shared.command.revision++;
+  update(0,0,0,nullptr);assert(shared.status=="removal_deferred"&&shared.rendered==31);
+  ground=true;update(0,0,0,nullptr);assert(shared.rendered==0);
+  shared.command={"career","WRONG",40,7,3,true,profile};update(0,0,0,nullptr);assert(shared.status=="incompatible"&&shared.rendered==0);
+  shared.command={"career","BONANZA",41,31,5,true,aircraftProfile.id};
+  shared.checkedHash="wrong-hash";update(0,0,0,nullptr);assert(shared.status=="incompatible"&&shared.rendered==0);
+  shared.checkedHash=aircraftProfile.hash;clearObjects();deferLoads=true;update(0,0,0,nullptr);
+  assert(pending.size()==5);auto old=pending;pending.clear();const auto beforeSwitch=unloaded;planeChanged();
+  for(const auto& request:old)request.callback(makeObject(request.path),request.ref);
+  assert(unloaded==beforeSwitch+5&&!shared.hasCommand);for(auto object:objects)assert(!object);
+  deferLoads=false;
+ }
  enabled=false;clearObjects();
- std::cout<<"SDK MOCKS ONLY: startup, seats, three stable appearances, per-model origins, visibility, per-seat fallback and stale callbacks passed\n";
+ std::cout<<"SDK MOCKS ONLY: C172 and both five-seat Bonanzas, CG, reversed middle seats, profile isolation, startup, three stable appearances, per-model origins, visibility, per-seat fallback and stale callbacks passed\n";
 }

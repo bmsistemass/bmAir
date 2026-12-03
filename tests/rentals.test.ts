@@ -106,14 +106,14 @@ test('migração de aluguel antigo fixa tarifa sem nova cobrança nem alteraçã
     } finally { if (store.db.isOpen) store.close(); rmSync(dir, { recursive: true }); }
 });
 
-test('mercado exibe seis aluguéis, custos completos, requisitos e tarifa contratada na frota', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'bm-rental-ui-')), app = createApp(dir, { pluginTransport: false });
+test('mercado exibe todos os aluguéis, custos completos, requisitos e tarifa contratada na frota', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bm-rental-ui-')), app = createApp(dir, { pluginTransport: false, aircraftRoot: null });
     try {
         const render = () => renderToStaticMarkup(React.createElement(AircraftMarket, { state: app.state('demo'), busy: false, act: async () => true, rentalOnly: true }));
         assert.match(render(), /Defina sua base/);
         app.stores.demo.chooseBase('SBFZ');
         const html = render();
-        assert.equal((html.match(/<article /g) ?? []).length, 6);
+        assert.equal((html.match(/<article /g) ?? []).length, Object.keys(aircraftCatalog).length);
         assert.doesNotMatch(html, /Comprar<\/button>|NaN|undefined|Infinity/);
         assert.match(html, /Disponível a partir do nível 4/);
         for (const spec of Object.values(aircraftCatalog)) {
@@ -125,7 +125,7 @@ test('mercado exibe seis aluguéis, custos completos, requisitos e tarifa contra
         state.balanceCents = 0;
         const poor = renderToStaticMarkup(React.createElement(AircraftMarket, { state, busy: false, act: async () => true, rentalOnly: true }));
         assert.match(poor, /Faltam/);
-        assert.equal((poor.match(/disabled=""/g) ?? []).length, 6);
+        assert.equal((poor.match(/disabled=""/g) ?? []).length, Object.keys(aircraftCatalog).length);
         state.connection.connected = true;
         state.telemetry = { ...initialDemo(null), speedMps: 5 };
         assert.match(renderToStaticMarkup(React.createElement(AircraftMarket, { state, busy: false, act: async () => true })), /Pare a aeronave no solo/);

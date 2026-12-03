@@ -1,9 +1,10 @@
+import { passengerCapacity } from '../shared/passengers.js';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { cockpitTabs, type CockpitAction, type CockpitRow, type CockpitTab, type CockpitView } from '../shared/cockpit.js';
 import { distance, money, statusLabel, type Mission, type Settings, type State } from '../shared/model.js';
 import { airports } from '../shared/airports.js';
 import { categoryOf, contractAccessError, missionCategories } from '../shared/career.js';
-import { aircraftCatalog, maintenancePrice, rentalHourlyPrice, type AircraftModel } from '../shared/operations.js';
+import { aircraftCatalog as defaultAircraftCatalog, aircraftResalePercent, aircraftSalePrice, maintenancePrice, rentalHourlyPrice, type AircraftModel } from '../shared/operations.js';
 import { boardingLabels, seatLabels } from '../shared/passengers.js';
 import { airportDelayReasons, assessPunctuality } from '../shared/schedule.js';
 import { punctualityTime } from '../shared/sim-time.js';
@@ -72,6 +73,7 @@ export class Cockpit {
     }
     view(s: State, params: URLSearchParams, events: (id: string) => { message: string }[] = () => []): CockpitView {
         if (s.mode !== 'career') throw Error('O painel nativo opera somente a carreira real.');
+        const aircraftCatalog = s.operations.aircraftCatalog ?? defaultAircraftCatalog;
         const requested = params.get('tab') ?? 'resumo';
         if (!cockpitTabs.some(([id]) => id === requested)) throw Error('Aba do painel invalida.');
         const tab = requested as CockpitTab;
@@ -150,7 +152,7 @@ export class Cockpit {
             }
             add('visual', `Passageiros 3D | ${s.passengers3d.status}`, [s.passengers3d.message, `Limite ${s.passengers3d.limit} | Plugin BMAirPassengers necessario.`], [
                 act(s.passengers3d.enabled ? 'Desativar 3D' : 'Ativar 3D', 'passengers3d', { enabled: !s.passengers3d.enabled, limit: s.passengers3d.limit }),
-                act('Alternar limite 1 / 3', 'passengers3d', { enabled: s.passengers3d.enabled, limit: s.passengers3d.limit === 1 ? 3 : 1 }),
+                act((s.passengers3d.maxPassengers ?? 3) >= 5 ? 'Alternar limite 1 / 3 / 5' : 'Alternar limite 1 / 3', 'passengers3d', { enabled: s.passengers3d.enabled, limit: s.passengers3d.limit === 1 ? 3 : s.passengers3d.limit === 3 && (s.passengers3d.maxPassengers ?? 3) >= 5 ? 5 : 1 }),
             ]);
             if (m) for (const [i, event] of events(m.id).slice(-15).reverse().entries()) add(`event-${i}`, 'Registro da missao', [event.message]);
         } else if (tab === 'carreira') {
@@ -168,16 +170,21 @@ export class Cockpit {
             for (const a of s.operations.demand.airports) add(`demand-${a.airportCode}`, `Demanda | ${a.airportCode}`, [`Passageiros ${a.passengers.toFixed(2)}x | Carga ${a.cargo.toFixed(2)}x`, `Periodo ate ${stamp(s.operations.demand.endsAt, false)}`]);
         } else if (tab === 'frota') {
             const fleet = s.operations.fleet;
+            const selected = fleet.aircraft.find(a => a.id === fleet.activeId)!;
+            const sale = aircraftSalePrice(selected);
             for (const a of fleet.aircraft) {
                 const current = fleet.activeId === a.id, spec = aircraftCatalog[a.model], local = a.locationAirportCode === s.career.locationAirportCode;
+                const replacement = fleet.aircraft.find(other => other.id !== a.id && other.locationAirportCode === a.locationAirportCode);
                 add(a.id, `${spec.name} | ${current ? 'EM USO' : a.ownership === 'owned' ? 'Propria' : 'Alugada'}`, [
                     `Local ${a.locationAirportCode ?? 'a confirmar'} | ${a.profile.seats} assentos | Voo ${hours(a.totalSeconds)}`,
                     `Desde revisao ${hours(a.serviceSeconds)} / ${spec.serviceHours} h | Revisao ${money(maintenancePrice(a))}`,
-                    a.ownership === 'rented' ? `Aluguel ${money(rentalHourlyPrice(a))}/h | Minimo ${a.rentalTerms?.minimumDailyHours ?? 3} h/dia do jogo, inclusive parado.` : 'Aeronave propria. Troque o modelo manualmente no X-Plane.',
+                    a.ownership === 'rented' ? `Aluguel ${money(rentalHourlyPrice(a))}/h | Minimo ${a.rentalTerms?.minimumDailyHours ?? 3} h/dia do jogo, inclusive parado.` : `Venda ${money(aircraftSalePrice(a))} (${aircraftResalePercent}% do catalogo). Carregue o modelo manualmente no X-Plane.`,
+                    ...(current && !replacement ? ['Para substituir a unica aeronave no aeroporto, use Vender atual e comprar no mercado.'] : []),
                 ], [
                     ...(!current ? [act('Usar aeronave', 'fleet', { action: 'select', aircraftId: a.id }, !blocked && !journey && parked && local)] : []),
                     ...(current ? [act('Revisar', 'fleet', { action: 'service' }, !blocked && parked && a.serviceSeconds > 0 && s.balanceCents >= maintenancePrice(a), `Pagar ${money(maintenancePrice(a))} pela revisao?`)] : []),
                     ...(a.ownership === 'rented' && !current ? [act('Devolver aluguel', 'fleet', { action: 'return', aircraftId: a.id }, !blocked && !journey && parked && local, `Devolver ${spec.name}? A taxa inicial nao e reembolsavel.`)] : []),
+                    ...(a.ownership === 'owned' ? [act('Vender aeronave', 'fleet', { action: 'sell', aircraftId: a.id }, !blocked && !journey && parked && local && !!s.career.baseAirportCode && !!s.career.locationAirportCode && (!current || !!replacement), `Vender ${spec.name} por ${money(aircraftSalePrice(a))}? Saldo final ${money(s.balanceCents + aircraftSalePrice(a))}.${current && replacement ? ` Ficara em uso: ${aircraftCatalog[replacement.model].name}.` : ''}`)] : []),
                 ]);
             }
             for (const [model, spec] of Object.entries(aircraftCatalog) as [AircraftModel, typeof aircraftCatalog[AircraftModel]][]) {
@@ -185,9 +192,13 @@ export class Cockpit {
                 add(model, `${spec.name} | Mercado | Nivel ${spec.level}`, [
                     `Alugar ${money(spec.rentalFeeCents)} inicial + ${money(spec.rentalHourlyCents)}/h | Comprar ${money(spec.purchaseCents)}`,
                     `Minimo 3 h/dia = ${money(spec.rentalHourlyCents * 3)}, inclusive parado; horas voadas abatem o minimo.`,
-                    `Operacao ${money(spec.profile.hourlyCost * 100)}/h | ${spec.profile.seats - 1} passageiros | Carga ate ${spec.profile.maxCargoKg} kg`,
+                    `Operacao ${money(spec.profile.hourlyCost * 100)}/h | ${passengerCapacity(spec.profile.seats)} passageiros | Carga ate ${spec.profile.maxCargoKg} kg`,
+                    ...(spec.installedPath ? [`Arquivo: ${spec.installedPath}`] : []),
+                    ...(spec.profileNeedsReview ? ['Confira assentos, pesos e combustivel em Configuracoes apos selecionar; layout desconhecido comeca apenas com o piloto.'] : []),
                     eligible ? 'Selecione na frota apos comprar/alugar e carregue o modelo no X-Plane.' : 'Requer base, local confirmado, nivel e operacao livre/parada.',
-                ], [act('Alugar', 'fleet', { action: 'rent', model }, eligible && s.balanceCents >= spec.rentalFeeCents, `Alugar ${spec.name}: ${money(spec.rentalFeeCents)} inicial, ${money(spec.rentalHourlyCents)}/h e minimo 3 h/dia inclusive parado?`), act('Comprar', 'fleet', { action: 'buy', model }, eligible && s.balanceCents >= spec.purchaseCents, `Comprar ${spec.name} por ${money(spec.purchaseCents)}?`)]);
+                ], [act('Alugar', 'fleet', { action: 'rent', model }, eligible && s.balanceCents >= spec.rentalFeeCents, `Alugar ${spec.name}: ${money(spec.rentalFeeCents)} inicial, ${money(spec.rentalHourlyCents)}/h e minimo 3 h/dia inclusive parado?`), act('Comprar', 'fleet', { action: 'buy', model }, eligible && s.balanceCents >= spec.purchaseCents, `Comprar ${spec.name} por ${money(spec.purchaseCents)}?`),
+                    ...(selected.ownership === 'owned' ? [act('Vender atual e comprar', 'fleet', { action: 'trade', model, aircraftId: selected.id }, eligible && selected.locationAirportCode === s.career.locationAirportCode && s.balanceCents + sale >= spec.purchaseCents, `Vender ${aircraftCatalog[selected.model].name} por ${money(sale)} e comprar ${spec.name} por ${money(spec.purchaseCents)}? Saldo final ${money(s.balanceCents + sale - spec.purchaseCents)}. A nova ficara em uso.`)] : []),
+                ]);
             }
             for (const day of s.operations.rentalDays ?? []) add(`${day.aircraftId}-${day.day}`, `Aluguel | ${day.day} | ${aircraftCatalog[day.model].name}`, [`Voado ${hours(day.flightSeconds)} | Minimo ${day.minimumHours} h`, `Horas ${money(day.hourlyCentsCharged)} | Complemento ${money(day.minimumExtraCents)} | Total ${money(day.totalCents)}`]);
         } else if (tab === 'sequencias') {

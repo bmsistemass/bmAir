@@ -1,3 +1,5 @@
+import { discoverAircraft } from './aircraft-catalog.js';
+import { locateXPlane } from './inspect-3d.js';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
@@ -13,9 +15,10 @@ import type { Mode, State, Telemetry, ScheduleClock } from '../shared/model.js';
 import { missionTime } from '../shared/sim-time.js';
 import type { AirportDelayReason } from '../shared/schedule.js';
 import { Cockpit, cockpitText } from './cockpit.js';
-export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch; pluginTransport?: boolean } = {}) {
+export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch; pluginTransport?: boolean; aircraftRoot?: string | null } = {}) {
     mkdirSync(dataDir, { recursive: true });
-    const stores = { career: new Store(resolve(dataDir, 'career.sqlite')), demo: new Store(resolve(dataDir, 'demo.sqlite')) };
+    const catalog = discoverAircraft(options.aircraftRoot === undefined ? locateXPlane() : options.aircraftRoot);
+    const stores = { career: new Store(resolve(dataDir, 'career.sqlite'), catalog), demo: new Store(resolve(dataDir, 'demo.sqlite'), catalog) };
     const cockpit = new Cockpit();
     const engines = { career: new Engine(stores.career), demo: new Engine(stores.demo) };
     const boarding = { career: new Boarding(stores.career), demo: new Boarding(stores.demo) };
@@ -185,12 +188,13 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
                         xplane.start();
                 }
                 else if (action === 'fleet') {
-                    if (!['buy','rent','select','return','service'].includes(input.action)) throw Error('Operação de frota inválida.');
+                    if (!['buy','rent','select','return','service','sell','trade'].includes(input.action)) throw Error('Operação de frota inválida.');
                     const c = mode === 'career' ? xplane.connection : dc, telemetry = mode === 'career' ? xplane.telemetry : dt;
                     if (c.connected && (!telemetry?.onGround || telemetry.speedMps == null || telemetry.speedMps * 1.943844492 >= 2)) throw Error('Pare a aeronave no solo antes de gerenciar a frota.');
-                    const target = input.action === 'buy' || input.action === 'rent' ? input.model : input.aircraftId;
+                    const target = input.action === 'buy' || input.action === 'rent' || input.action === 'trade' ? input.model : input.aircraftId;
                     if (input.action !== 'service' && typeof target !== 'string') throw Error('Informe a aeronave.');
-                    store.fleetAction(input.action, target);
+                    if (input.action === 'trade' && typeof input.aircraftId !== 'string') throw Error('Informe a aeronave atual para a troca.');
+                    store.fleetAction(input.action, target, input.aircraftId);
                 }
                 else if (action === 'journey-start' || action === 'journey-next' || action === 'journey-cancel') {
                     if (mode === 'demo' && iterator) throw Error('Aguarde o fim da reprodução antes de alterar a sequência.');
@@ -260,7 +264,7 @@ export function createApp(dataDir: string, options: { xplaneFetch?: typeof fetch
                 }
                 else if (action === 'passengers3d') {
                     if (mode !== 'career') throw Error('Demo não controla o plugin real.');
-                    if (typeof input.enabled !== 'boolean' || (input.limit !== 1 && input.limit !== 3)) throw Error('Configuração 3D inválida.');
+                    if (typeof input.enabled !== 'boolean' || (input.limit !== 1 && input.limit !== 3 && input.limit !== 5)) throw Error('Configuração 3D inválida.');
                     stores.career.setVisualConfig({ enabled: input.enabled, limit: input.limit });
                 }
                 else if (action === 'cancel') {

@@ -1,7 +1,12 @@
 import type { Airport, Mission, Settings } from './model.js';
 import type { MissionSchedule } from './schedule.js';
 
-export const aircraftCatalog = {
+export interface AircraftSpec {
+    name: string; level: number; purchaseCents: number; rentalFeeCents: number; rentalHourlyCents: number;
+    serviceHours: number; serviceBaseCents: number; pathSuffix: string; profile: AircraftProfile;
+    installedPath?: string; profileNeedsReview?: boolean;
+}
+export const aircraftCatalog: Record<string, AircraftSpec> = {
     c172: { name: 'Cessna 172 SP', level: 1, purchaseCents: 4500000, rentalFeeCents: 60000, rentalHourlyCents: 6500, serviceHours: 20, serviceBaseCents: 50000,
         pathSuffix: '/Cessna_172SP.acf', profile: { seats: 4, emptyKg: 780.63, maxTakeoffKg: 1160.3, maxFuelKg: 158.76, plannedFuelKg: 100, maxCargoKg: 90, hourlyCost: 220, maxSpeedMps: 100 } },
     c172g1000: { name: 'Cessna 172 SP G1000', level: 1, purchaseCents: 5500000, rentalFeeCents: 70000, rentalHourlyCents: 8000, serviceHours: 20, serviceBaseCents: 55000,
@@ -14,18 +19,21 @@ export const aircraftCatalog = {
         pathSuffix: '/Baron_58.acf', profile: { seats: 6, emptyKg: 1828, maxTakeoffKg: 2495, maxFuelKg: 528, plannedFuelKg: 200, maxCargoKg: 300, hourlyCost: 680, maxSpeedMps: 150 } },
     lancair: { name: 'Lancair Evolution', level: 4, purchaseCents: 28000000, rentalFeeCents: 250000, rentalHourlyCents: 32000, serviceHours: 15, serviceBaseCents: 130000,
         pathSuffix: '/N844X.acf', profile: { seats: 4, emptyKg: 1088.62, maxTakeoffKg: 1950.45, maxFuelKg: 524.35, plannedFuelKg: 250, maxCargoKg: 240, hourlyCost: 850, maxSpeedMps: 180 } },
-} as const;
-export type AircraftModel = keyof typeof aircraftCatalog;
+    bonanza36: { name: 'Beechcraft Bonanza A36', level: 2, purchaseCents: 14000000, rentalFeeCents: 140000, rentalHourlyCents: 18000, serviceHours: 20, serviceBaseCents: 85000,
+        pathSuffix: '/MP_A36.acf', profile: { seats: 6, emptyKg: 1088.62, maxTakeoffKg: 1638.37, maxFuelKg: 199.58, plannedFuelKg: 100, maxCargoKg: 180, hourlyCost: 480, maxSpeedMps: 130 } },
+};
+export type AircraftModel = string;
 export type AircraftProfile = Pick<Settings, 'seats' | 'emptyKg' | 'maxTakeoffKg' | 'maxFuelKg' | 'plannedFuelKg' | 'maxCargoKg' | 'hourlyCost' | 'maxSpeedMps'>;
 export const profileKeys = ['seats','emptyKg','maxTakeoffKg','maxFuelKg','plannedFuelKg','maxCargoKg','hourlyCost','maxSpeedMps'] as const;
 export const rentalMinimumDailyHours = 3;
+export const aircraftResalePercent = 80;
 export interface FleetAircraft {
-    id: string; model: AircraftModel; ownership: 'owned' | 'rented'; profile: AircraftProfile;
+    id: string; model: AircraftModel; spec?: AircraftSpec; ownership: 'owned' | 'rented'; profile: AircraftProfile;
     locationAirportCode: string | null; totalSeconds: number; serviceSeconds: number; acquiredAt: number;
     rentalTerms?: { feeCents: number; hourlyCents: number; minimumDailyHours?: number };
 }
 export interface FleetView { aircraft: FleetAircraft[]; activeId: string; maintenanceDue: boolean; maintenanceCents: number }
-export interface FleetAssignment { aircraftId: string; model: AircraftModel; ownership?: 'owned' | 'rented'; rentalHourlyCents: number; rentalMinimumDailyHours?: number; rentalMinimumBaselineSeconds?: number; usageAtAccept: number; requireIdentity: boolean }
+export interface FleetAssignment { aircraftId: string; model: AircraftModel; spec?: AircraftSpec; ownership?: 'owned' | 'rented'; rentalHourlyCents: number; rentalMinimumDailyHours?: number; rentalMinimumBaselineSeconds?: number; usageAtAccept: number; requireIdentity: boolean }
 export interface RentalMinimumShare { key: string; day: string; minimumCents: number; flights: number; shareCents: number }
 export interface RentalDayView { aircraftId: string; model: AircraftModel; day: string; minimumHours: number; hourlyCents: number; flightSeconds: number; flights: number; hourlyCentsCharged: number; minimumExtraCents: number; totalCents: number }
 export interface DemandQuote { period: number; multiplier: number; destination: string }
@@ -42,10 +50,18 @@ export interface Journey {
     bonusCents: number; bonusPaidCents: number; createdAt: number; finishedAt: number | null;
 }
 export interface AchievementView { id: string; title: string; description: string; target: number; value: number; unlockedAt: number | null }
-export interface OperationsView { fleet: FleetView; demand: DemandView; journeys: Journey[]; journeyOffers: JourneyOffer[]; achievements: AchievementView[]; rentalDays?: RentalDayView[] }
+export interface OperationsView { aircraftCatalog?: Record<string, AircraftSpec>; fleet: FleetView; demand: DemandView; journeys: Journey[]; journeyOffers: JourneyOffer[]; achievements: AchievementView[]; rentalDays?: RentalDayView[] }
 
-export function maintenanceDue(aircraft: FleetAircraft) { return aircraft.serviceSeconds >= aircraftCatalog[aircraft.model].serviceHours * 3600; }
-export function maintenancePrice(aircraft: FleetAircraft) { return aircraftCatalog[aircraft.model].serviceBaseCents + Math.ceil(aircraft.serviceSeconds / 3600 * 12000); }
+export function aircraftSpec(aircraft: { model: AircraftModel; spec?: AircraftSpec }): AircraftSpec { return aircraft.spec ?? aircraftCatalog[aircraft.model]; }
+export function matchesAircraft(path: string, spec: AircraftSpec) {
+    const normalized = path.replaceAll('\\', '/');
+    return spec.installedPath ? normalized === spec.installedPath || normalized.endsWith('/' + spec.installedPath) : normalized.endsWith(spec.pathSuffix);
+}
+export function maintenanceDue(aircraft: FleetAircraft) { return aircraft.serviceSeconds >= aircraftSpec(aircraft).serviceHours * 3600; }
+export function aircraftSalePrice(aircraft: FleetAircraft) {
+    return aircraft.ownership === 'owned' ? Math.round(aircraftSpec(aircraft).purchaseCents * aircraftResalePercent / 100) : 0;
+}
+export function maintenancePrice(aircraft: FleetAircraft) { return aircraftSpec(aircraft).serviceBaseCents + Math.ceil(aircraft.serviceSeconds / 3600 * 12000); }
 export function rentalHourlyPrice(aircraft: FleetAircraft) {
-    return aircraft.ownership === 'rented' ? aircraft.rentalTerms?.hourlyCents ?? aircraftCatalog[aircraft.model].rentalHourlyCents : 0;
+    return aircraft.ownership === 'rented' ? aircraft.rentalTerms?.hourlyCents ?? aircraftSpec(aircraft).rentalHourlyCents : 0;
 }

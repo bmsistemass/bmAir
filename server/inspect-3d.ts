@@ -1,11 +1,13 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 export interface Inspection3D { root: string | null; binary: string | null; code: 'installation_unknown' | 'plugin_missing' | 'binary_invalid' | 'assets_missing' | 'load_error' | 'installed'; message: string; proofMode: boolean; loadedInLog: boolean; dependencies: string[]; loaderErrors: string[]; log: string[] }
 export function locateXPlane(explicit?: string): string | null {
     if (explicit) return existsSync(join(explicit, 'X-Plane-x86_64')) ? realpathSync(explicit) : null;
     if (process.env.BM_XPLANE_ROOT) return existsSync(join(process.env.BM_XPLANE_ROOT, 'X-Plane-x86_64')) ? realpathSync(process.env.BM_XPLANE_ROOT) : null;
     const candidates: string[] = [];
+    try { candidates.push(...readFileSync(join(homedir(), '.x-plane/x-plane_install_12.txt'), 'utf8').split(/\r?\n/).map(path => path.trim()).filter(Boolean)); } catch {}
     try { const r = JSON.parse(readFileSync(resolve('docs/inspection.json'), 'utf8')); if (typeof r.installation === 'string') candidates.push(r.installation); } catch {}
     for (const root of candidates) if (existsSync(join(root, 'X-Plane-x86_64'))) return realpathSync(root);
     return null;

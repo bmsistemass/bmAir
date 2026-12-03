@@ -153,3 +153,28 @@ test('cockpit: expiracao, reinicio e consumo unico mesmo sem mudar contexto', ()
         assert.throws(() => session.consume({ token: expired }, state), /expirou/);
     } finally { close(); }
 });
+
+test('cockpit: vende a atual na compra da nova, confirma valores e impede reenvio do comando', async () => {
+    const { app, close } = setup();
+    try {
+        app.stores.career.configure({ ...app.stores.career.settings(), initialBalance: 19000 });
+        app.stores.career.chooseBase('SBFZ');
+        const fleet = await rows(app, 'frota');
+        const sale = fleet.find(r => r.id === 'starter-c172')!.actions.find(a => a.label === 'Vender aeronave')!;
+        assert.equal(sale.enabled, false);
+        const market = fleet.find(r => r.id === 'c172g1000')!;
+        const trade = market.actions.find(a => a.label === 'Vender atual e comprar')!;
+        assert.equal(trade.enabled, true);
+        assert.match(trade.confirm!, /36\.000,00/);
+        assert.match(trade.confirm!, /55\.000,00/);
+        assert.match(trade.confirm!, /Saldo final R\$\s*0,00/);
+        assert.equal((await send(app, trade)).status, 200);
+        const state = app.state('career');
+        assert.equal(state.balanceCents, 0);
+        assert.equal(state.operations.fleet.aircraft[0].model, 'c172g1000');
+        assert.equal(state.operations.fleet.aircraft[0].id, state.operations.fleet.activeId);
+        assert.equal((await send(app, trade)).status, 400);
+        assert.deepEqual(app.stores.career.ledger(), state.ledger);
+        assert.equal(app.state('demo').balanceCents, 500000);
+    } finally { close(); }
+});

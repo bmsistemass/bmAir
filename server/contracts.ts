@@ -1,3 +1,4 @@
+import { passengerCapacity } from '../shared/passengers.js';
 import { airports } from './airports.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { distance, newRuntime, type Mission, type Settings, type ScheduleClock } from '../shared/model.js';
@@ -31,7 +32,7 @@ export function generateContracts(history: Mission[], settings: Settings, profil
     const open = history.filter(m => m.status === 'available' || m.status === 'accepted' || m.status === 'in_progress');
     const available = history.filter(m => m.status === 'available').length;
     const payload = settings.maxTakeoffKg - settings.emptyKg - settings.pilotKg - settings.plannedFuelKg;
-    const passengerLimit = Math.max(0, Math.min(5, settings.seats - 1, Math.floor(payload / (settings.passengerKg + settings.baggageKg))));
+    const passengerLimit = Math.max(0, Math.min(passengerCapacity(settings.seats), Math.floor(payload / (settings.passengerKg + settings.baggageKg))));
     const cargoLimit = Math.max(0, Math.floor(Math.min(payload, settings.maxCargoKg)));
     if (available >= availableContractTarget || (passengerLimit === 0 && cargoLimit === 0)) return [];
 

@@ -1,13 +1,13 @@
 import React from 'react';
 import { money, type Ledger, type Mission } from '../shared/model.js';
-import { aircraftCatalog } from '../shared/operations.js';
+import { aircraftSpec } from '../shared/operations.js';
 import { estimateFlightCosts, recordedFlightCosts, rentedFlight } from '../shared/flight-costs.js';
 import { estimatedMissionRevenue } from '../shared/revenue.js';
 
 export const flightHours = (seconds: number) => `${(seconds / 3600).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} h`;
 export function FlightAircraft({ mission }: { mission: Mission }) {
     if (!mission.fleet) return <>Aeronave não registrada</>;
-    return <>{aircraftCatalog[mission.fleet.model].name} · {rentedFlight(mission) ? 'Alugada' : 'Própria'}</>;
+    return <>{aircraftSpec(mission.fleet).name} · {rentedFlight(mission) ? 'Alugada' : 'Própria'}</>;
 }
 
 export function FlightCostPanel({ mission, ledger, estimatedFineCents, estimatedRevenueCents }: {

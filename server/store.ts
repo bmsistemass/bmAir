@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { roster, type Manifest, type VisualPreferences } from '../shared/passengers.js';
+import { passengerCapacity, roster, type Manifest, type VisualPreferences } from '../shared/passengers.js';
 import { DatabaseSync } from 'node:sqlite';
 import { defaults, distance, newRuntime, type Mission, type Settings, type Ledger, type ScheduleClock } from '../shared/model.js';
 import { airports } from './airports.js';
@@ -7,9 +7,9 @@ import { appendGeneratedContracts, upgradeAvailableCategories, refreshContractMa
 import { initializeCareer, readCareer, saveCareer, snapshotCareer, recordCareerResult, missionXp } from './career.js';
 import { categoryOf, missionCategories } from '../shared/career.js';
 import { demandQuote } from '../shared/demand.js';
-import { profileKeys, type AircraftModel } from '../shared/operations.js';
+import { profileKeys, type AircraftModel, type AircraftSpec } from '../shared/operations.js';
 import { initializeOperations, operationsView } from './operations.js';
-import { acquireAircraft, addFleetSeconds, recordFleetUsage, returnAircraft, saveSelectedProfile, selectAircraft, selectedAircraft, serviceAircraft, syncFleetLocation } from './fleet.js';
+import { acquireAircraft, addFleetSeconds, recordFleetUsage, returnAircraft, saveSelectedProfile, selectAircraft, selectedAircraft, sellAircraft, serviceAircraft, syncFleetLocation, tradeAircraft } from './fleet.js';
 import { activeJourney, cancelJourney, finishJourneyLeg, nextJourneyLeg, startJourney } from './journeys.js';
 import { checkAchievements } from './achievements.js';
 import { evaluateFlight } from './rating.js';
@@ -20,7 +20,7 @@ import { observedHourlyPay, quotePricing, pricingBasePay } from '../shared/reven
 import { observeRentalClock, observeRentalFlight, observeFreeRentalFlight, observeIdleRentalDays, projectRentalMinimum, settleRentalMinimum } from './rental-minimum.js';
 export class Store {
     db: DatabaseSync;
-    constructor(path: string) {
+    constructor(path: string, catalog: Record<string, AircraftSpec> = {}) {
         this.db = new DatabaseSync(path);
         this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
    CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);
@@ -69,7 +69,7 @@ export class Store {
             }
         this.transaction(() => {
             initializeCareer(this.db);
-            initializeOperations(this.db);
+            initializeOperations(this.db, catalog);
             upgradeAvailableCategories(this.db);
             this.replenishContracts();
         });
@@ -93,13 +93,16 @@ export class Store {
         if (this.active() || this.occupiedManifest()) throw Error('Conclua a missão e o desembarque antes desta operação.');
         if (includeJourney && this.journey()) throw Error('Conclua ou cancele a sequência antes desta operação.');
     }
-    fleetAction(action: 'buy' | 'rent' | 'select' | 'return' | 'service', target = '') {
+    fleetAction(action: 'buy' | 'rent' | 'select' | 'return' | 'service' | 'sell' | 'trade', target = '', tradeInId = '') {
         this.transaction(() => {
             this.requireIdle(action !== 'service');
             if (action === 'buy' || action === 'rent') acquireAircraft(this.db, target as AircraftModel, action === 'buy' ? 'owned' : 'rented');
             else if (action === 'select') selectAircraft(this.db, target);
             else if (action === 'return') returnAircraft(this.db, target);
-            else serviceAircraft(this.db);
+            else if (action === 'sell') sellAircraft(this.db, target);
+            else if (action === 'trade') tradeAircraft(this.db, tradeInId, target as AircraftModel);
+            else if (action === 'service') serviceAircraft(this.db);
+            else throw Error('Operação de frota inválida.');
             observeIdleRentalDays(this.db);
             checkAchievements(this.db);
         });
@@ -283,7 +286,7 @@ export class Store {
     }
     visualConfig(): VisualPreferences & { career: string; revision: number } {
         const row = this.db.prepare('SELECT * FROM passenger_visual WHERE id=1').get()!;
-        return { career: row.career as string, revision: row.revision as number, enabled: !!row.enabled, limit: row.visualLimit as 1 | 3 };
+        return { career: row.career as string, revision: row.revision as number, enabled: !!row.enabled, limit: row.visualLimit as VisualPreferences['limit'] };
     }
     setVisualConfig(p: VisualPreferences) {
         this.db.prepare('UPDATE passenger_visual SET enabled=?,visualLimit=?,revision=revision+1 WHERE id=1 AND (enabled<>? OR visualLimit<>?)').run(+p.enabled, p.limit, +p.enabled, p.limit);
@@ -315,7 +318,7 @@ export function quote(m: Mission, s: Settings, at = Date.now(), clock?: Schedule
     return { ...m, timeBasis: m.status==='available' && clock ? clock.basis : m.timeBasis, schedule, loadKg, totalKg: s.emptyKg + s.pilotKg + s.plannedFuelKg + loadKg, payCents: basePayCents + bonusPayCents,
         terms: { category, demand, pricing, basePayCents, bonusPayCents, timeLimitSeconds: category === 'express_cargo' && !schedule ? Math.ceil(m.distanceKm / 160 * 3600 + 900) : null, xpReward: missionXp(m) } };
 }
-export function loadError(m: Mission, s: Settings) { if (m.passengers > s.seats - 1)
+export function loadError(m: Mission, s: Settings) { if (m.passengers > passengerCapacity(s.seats))
     return 'Sem assentos suficientes, considerando o piloto.'; if (m.cargoKg > s.maxCargoKg)
     return 'Carga acima do limite do perfil.'; if (quote(m, s).totalKg > s.maxTakeoffKg)
     return 'Peso planejado acima do máximo do perfil. Reduza combustível planejado ou escolha outro contrato.'; return null; }

@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Mission, ScheduleClock } from '../shared/model.js';
 import { flightTimeCost } from '../shared/flight-costs.js';
 import { alignSimulatorTime } from '../shared/sim-time.js';
-import { aircraftCatalog, rentalHourlyPrice, rentalMinimumDailyHours, type FleetAircraft, type Journey, type RentalDayView, type RentalMinimumShare } from '../shared/operations.js';
+import { aircraftSpec, rentalHourlyPrice, rentalMinimumDailyHours, type FleetAircraft, type Journey, type RentalDayView, type RentalMinimumShare } from '../shared/operations.js';
 
 const dayMs = 86400000;
 interface Day { key: string; aircraftId: string; model: FleetAircraft['model']; basis: string; day: string; minimumHours: number; hourlyCents: number; minimumCents: number; freeSeconds: number; freeCents: number }
@@ -63,7 +63,7 @@ function ensureDay(db: DatabaseSync, aircraft: FleetAircraft, clock: ScheduleClo
     const hourlyCents = rentalHourlyPrice(aircraft), minimumCents = flightTimeCost(minimumHours * 3600, hourlyCents);
     const day: Day = { key, aircraftId: aircraft.id, model: aircraft.model, basis: clock.basis, day: date, minimumHours, hourlyCents, minimumCents, freeSeconds: 0, freeCents: 0 };
     db.prepare('INSERT INTO rental_days VALUES(?,?,?,?,?,?,?,?,0,0)').run(key, aircraft.id, aircraft.model, clock.basis, date, minimumHours, hourlyCents, minimumCents);
-    dayLedger(db, day, 'rental_minimum', -minimumCents, `Mínimo de aluguel ${minimumHours} h · ${aircraftCatalog[aircraft.model].name} · ${date.slice(5)} (${clock.basis === 'simulator' ? 'X-Plane' : 'Demo'})`);
+    dayLedger(db, day, 'rental_minimum', -minimumCents, `Mínimo de aluguel ${minimumHours} h · ${aircraftSpec(aircraft).name} · ${date.slice(5)} (${clock.basis === 'simulator' ? 'X-Plane' : 'Demo'})`);
     return day;
 }
 
@@ -89,7 +89,7 @@ export function observeFreeRentalFlight(db: DatabaseSync, aircraft: FleetAircraf
         if (!day) return;
         day.freeSeconds += duration; day.freeCents = flightTimeCost(day.freeSeconds, day.hourlyCents);
         db.prepare('UPDATE rental_days SET freeSeconds=?,freeCents=? WHERE key=?').run(day.freeSeconds, day.freeCents, day.key);
-        dayLedger(db, day, 'rental_freeflight', -day.freeCents, `Aluguel por horas de voo livre · ${aircraftCatalog[day.model].name} · ${day.day.slice(5)}`);
+        dayLedger(db, day, 'rental_freeflight', -day.freeCents, `Aluguel por horas de voo livre · ${aircraftSpec(aircraft).name} · ${day.day.slice(5)}`);
         rebalanceDay(db, day);
     };
     if (at > previousAt) {
