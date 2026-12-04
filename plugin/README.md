@@ -1,5 +1,7 @@
 # BM Air Passengers — protótipo Linux opcional
 
+**Ajuste de 03/12/2026:** a primeira imagem do Bonanza no simulador mostrou passageiros afundados nos bancos e pouca separação entre a fileira dianteira e a central. Os perfis A36 e A36 TN agora elevam os cinco passageiros em 18 cm e recuam a fileira central em 22 cm. Após o usuário relatar as costas afastadas do encosto e a perna sobre o manete de mistura, somente o passageiro dianteiro direito foi recuado em 10 cm em relação ao primeiro ajuste, preservando sua altura e os demais assentos. A orientação dos bancos foi preservada. O novo encaixe ainda precisa de conferência no simulador após atualizar o plugin com o X-Plane fechado.
+
 **Atualização de 02/12/2026:** suporte adicionado ao Bonanza A36 e A36 Turbo Normalized instalado em `Aircraft/Mods/Bonanza V35/`, com até cinco passageiros 3D. A fileira central usa rotação de 180 graus. Posições e CG vêm dos ACF e da geometria de `objects/Seats.obj`, com os dados registrados em `profiles/bonanza-a36.json` e `profiles/bonanza-a36-tn.json`. O piloto permanece livre. As posições do Bonanza ainda exigem conferência visual dentro do X-Plane.
 
 Para usar, atualize o plugin com o simulador fechado, reinicie o BM Air, selecione a variante correspondente na frota, carregue-a no X-Plane e registre o embarque. Em **Meu voo**, ative 3D e selecione o limite de 1, 3 ou 5 passageiros. O C172 conserva o limite máximo de três. O manifesto determina quantas pessoas aparecem; selecionar cinco não cria passageiros fora da missão.

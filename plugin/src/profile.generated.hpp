@@ -22,7 +22,7 @@ constexpr unsigned maxVisualSeats = 5;
 struct AircraftVisualProfile {const char* id;const char* path;const char* hash;float cgY,cgZ;unsigned seatCount;std::array<Seat,maxVisualSeats> positions;};
 constexpr std::array<AircraftVisualProfile,3> visualProfiles = {{
 {"laminar-c172-sp-1244-analog","Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP.acf","486d0151a8d340eb721ea98745c7c26d730b5a1979e66ca31ce7a1e893588694",0.091440004f,0.883920029f,3,{{{0.255f,-0.14f,1.26f,0.0f},{-0.25f,-0.14f,2.05f,0.0f},{0.25f,-0.14f,2.05f,0.0f},{},{}}}},
-{"bonanza-a36-tn","Aircraft/Mods/Bonanza V35/MP_A36_TN.acf","c3d8836a179d0f1044ab1cb7ae1314442249446f0fa92c29c7e20e730978f2eb",-0.2133599963424f,2.4444961395984f,5,{{{0.245f,-0.3f,2.82f,0.0f},{-0.235f,-0.335f,3.3f,180.0f},{0.235f,-0.335f,3.3f,180.0f},{-0.19f,-0.51f,4.76f,0.0f},{0.195f,-0.51f,4.76f,0.0f}}}},
-{"bonanza-a36","Aircraft/Mods/Bonanza V35/MP_A36.acf","b785004d46db1dfc915166ac6a579cfb6cc3774cc6d582fbf69742a35a8849f4",-0.2133599963424f,2.4444961395984f,5,{{{0.245f,-0.3f,2.82f,0.0f},{-0.235f,-0.335f,3.3f,180.0f},{0.235f,-0.335f,3.3f,180.0f},{-0.19f,-0.51f,4.76f,0.0f},{0.195f,-0.51f,4.76f,0.0f}}}},
+{"bonanza-a36-tn","Aircraft/Mods/Bonanza V35/MP_A36_TN.acf","c3d8836a179d0f1044ab1cb7ae1314442249446f0fa92c29c7e20e730978f2eb",-0.2133599963424f,2.4444961395984f,5,{{{0.245f,-0.12f,2.82f,0.0f},{-0.235f,-0.155f,3.52f,180.0f},{0.235f,-0.155f,3.52f,180.0f},{-0.19f,-0.33f,4.76f,0.0f},{0.195f,-0.33f,4.76f,0.0f}}}},
+{"bonanza-a36","Aircraft/Mods/Bonanza V35/MP_A36.acf","b785004d46db1dfc915166ac6a579cfb6cc3774cc6d582fbf69742a35a8849f4",-0.2133599963424f,2.4444961395984f,5,{{{0.245f,-0.12f,2.82f,0.0f},{-0.235f,-0.155f,3.52f,180.0f},{0.235f,-0.155f,3.52f,180.0f},{-0.19f,-0.33f,4.76f,0.0f},{0.195f,-0.33f,4.76f,0.0f}}}},
 }};
 }
